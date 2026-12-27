@@ -762,20 +762,23 @@ function jn_bar_html()
 {
     $cur = basename(isset($_SERVER['SCRIPT_NAME']) ? $_SERVER['SCRIPT_NAME'] : '');
     $wrap = 'position:fixed;left:0;right:0;top:0;z-index:99999;height:54px;'
-          . 'background:rgba(12,16,21,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);'
-          . 'border-bottom:1px solid #1e2733;display:flex;align-items:center;gap:9px;'
-          . 'padding:0 10px;overflow:hidden;';
+          . 'background:linear-gradient(180deg,rgba(13,18,24,.90),rgba(10,14,19,.72));'
+          . 'backdrop-filter:blur(20px) saturate(1.2);-webkit-backdrop-filter:blur(20px) saturate(1.2);'
+          . 'border-bottom:1px solid rgba(120,165,225,.18);'
+          . 'box-shadow:0 6px 22px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.06);'
+          . 'display:flex;align-items:center;gap:9px;padding:0 10px;overflow:hidden;';
     $brand = '<a href="./tool.php" style="flex:0 0 auto;display:flex;align-items:center;gap:6px;'
            . 'color:#e7edf5;text-decoration:none;font-size:14.5px;font-weight:700;letter-spacing:.3px">'
-           . '<span style="width:9px;height:9px;border-radius:50%;background:linear-gradient(140deg,#3f8cff,#20c7a8);'
-           . 'box-shadow:0 0 10px rgba(63,140,255,.8);display:inline-block"></span>小Jn</a>';
+           . '<span style="width:10px;height:10px;border-radius:50%;background:linear-gradient(140deg,#5aa8ff,#20c7a8);'
+           . 'box-shadow:0 0 12px rgba(63,140,255,.9),0 0 0 3px rgba(63,140,255,.14);display:inline-block"></span>小Jn</a>';
     $nav = 'flex:1 1 auto;display:flex;align-items:center;gap:6px;overflow-x:auto;overflow-y:hidden;'
          . '-webkit-overflow-scrolling:touch;white-space:nowrap;height:100%;scrollbar-width:none';
     $btn = 'flex:0 0 auto;white-space:nowrap;padding:6px 11px;border-radius:20px;'
          . 'color:#a7b4c4;text-decoration:none;font-size:12.5px;font-weight:500;line-height:1.2;';
-    $on  = 'flex:0 0 auto;white-space:nowrap;padding:6px 11px;border-radius:20px;'
+    $on  = 'flex:0 0 auto;white-space:nowrap;padding:6px 12px;border-radius:20px;'
          . 'color:#fff;text-decoration:none;font-size:12.5px;font-weight:600;line-height:1.2;'
-         . 'background:linear-gradient(180deg,#3d84ea,#2b63bd);';
+         . 'background:linear-gradient(180deg,#4b93ff,#2b63bd);border:1px solid rgba(140,190,255,.35);'
+         . 'box-shadow:0 3px 12px rgba(43,99,189,.45),inset 0 1px 0 rgba(255,255,255,.25);';
     /* 顶栏只放“面板”，其余功能都在面板卡片里，避免重复入口 */
     $items = array(
         array('tool.php', '面板'),
@@ -991,11 +994,69 @@ function jn_img_fallback()
 HTML;
 }
 
+function jn_bg_css()
+{
+    /* 全站统一背景（含老页面）：给它一层暗色玻璃底图，避免纯色单调；
+       老 mdui 浅色页面由 JS 打上 jn-lt 类，换成白色蒙版，保证文字仍清晰 */
+    return <<<'HTML'
+<style id="jn-bg">
+html{background:#06090d}
+body{
+  background-image:
+    radial-gradient(760px 380px at 8% -10%,rgba(63,140,255,.20),transparent 68%),
+    radial-gradient(620px 320px at 96% 2%,rgba(32,199,168,.15),transparent 66%),
+    linear-gradient(180deg,rgba(6,9,13,.72),rgba(6,9,13,.88) 44%,rgba(5,8,11,.94)),
+    url(./img/bg-main.jpg);
+  background-size:auto,auto,auto,cover;
+  background-position:center top,center top,center top,center top;
+  background-repeat:no-repeat;
+  background-attachment:fixed,fixed,fixed,fixed;
+  background-color:#06090d;
+}
+html:not(.jn-lt) body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.45;
+  background-image:radial-gradient(rgba(140,180,230,.10) 1px,transparent 1px);background-size:22px 22px}
+html.jn-lt body{
+  background-image:
+    linear-gradient(180deg,rgba(236,244,255,.80),rgba(244,248,255,.93) 45%,rgba(250,252,255,.96)),
+    url(./img/bg-main.jpg);
+  background-size:auto,cover;
+  background-position:center top,center top;
+  background-attachment:fixed,fixed;
+}
+html.jn-lt .mdui-card,html.jn-lt .mdui-shadow-2,html.jn-lt .mdui-shadow-3{
+  border-radius:14px!important;border:1px solid rgba(140,175,225,.22);
+  box-shadow:0 6px 18px rgba(24,48,84,.08)!important;
+}
+/* 老页面自带 appbar 会被顶栏盖住，透出来会形成灰字幽灵，这里给顶栏换成实底 */
+html.jn-lt #jn-bar{background:#0d131b!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  border-bottom:1px solid rgba(120,165,225,.22)!important;box-shadow:0 4px 16px rgba(0,0,0,.22)!important}
+html.jn-lt .mdui-appbar,html.jn-lt .mdui-appbar-fixed{
+  background:rgba(255,255,255,.82)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border-bottom:1px solid rgba(140,175,225,.24);
+}
+</style>
+<script>
+(function(){
+  function lt(){
+    var b=document.body; if(!b||document.documentElement.classList.contains('jn-lt'))return;
+    var isMdui=/mdui/i.test(b.className||'')||!!document.querySelector('link[href*="mdui"],script[src*="mdui"]');
+    if(isMdui) document.documentElement.classList.add('jn-lt');
+  }
+  if(document.readyState!=='loading') lt(); else document.addEventListener('DOMContentLoaded',lt);
+})();
+</script>
+HTML;
+}
+
 function jn_inject_ui($html)
 {
     /* JSON / 下载类响应不注入任何前端垫片，避免污染接口返回 */
     $hs = function_exists('headers_list') ? implode(',', headers_list()) : '';
     if ($hs !== '' && (stripos($hs, 'application/json') !== false || stripos($hs, 'attachment') !== false)) return $html;
+    if (stripos($html, 'id="jn-bg"') === false && stripos($html, '<html') !== false) {
+        if (preg_match('/<head[^>]*>/i', $html)) $html = preg_replace('/<head[^>]*>/i', '$0' . jn_bg_css(), $html, 1);
+        else $html = jn_bg_css() . $html;
+    }
     if (stripos($html, '__JNSHIM') === false) {
         if (preg_match('/<head[^>]*>/i', $html)) $html = preg_replace('/<head[^>]*>/i', '$0' . jn_shim(), $html, 1);
         else $html = jn_shim() . $html;
