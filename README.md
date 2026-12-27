@@ -16,8 +16,8 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.5.3，含官方原生签名库，覆盖安装即可，离线可用 | https://aka.doubaocdn.com/s/RuoYwcQE94 |
-| 网页部署包 | 整站源码 zip（13MB，含资源） | https://aka.doubaocdn.com/s/V3JNfXO0fP |
+| Android APK | v2.5.3，含官方原生签名库，覆盖安装即可，离线可用 | https://aka.doubaocdn.com/s/fnVbj7UDjL |
+| 网页部署包 | 整站源码 zip（13MB，含资源） | https://aka.doubaocdn.com/s/UU6qzJ2tkT |
 | 上一版 APK | v2.4.6（保留备回） | https://aka.doubaocdn.com/s/sCUS7XmxUO |
 
 ## v2.5.3 更新（全站视觉升级：背景图 + 玻璃质感）
