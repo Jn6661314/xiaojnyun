@@ -1,0 +1,10 @@
+# 本地/运行时产物
+.DS_Store
+Thumbs.db
+*.bak
+data_hlx_device.txt
+*.log
+
+# 站点运行时缓存
+cache/
+logs/
