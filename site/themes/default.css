@@ -1,0 +1,94 @@
+/* 容器样式 */
+.mdui-container, .mdui-container-fluid {
+    box-sizing: border-box;
+    margin-right: auto;
+    margin-left: auto;
+    padding-right: 0;
+    padding-left: 0;
+    max-width: 1280px;
+    width: 100%;
+}
+@media (min-width: 600px) {
+    .mdui-container {
+        width: 94%;
+    }
+}
+@media (min-width: 1024px) {
+    .mdui-container {
+        width: 92%;
+    }
+}
+/* 搜索样式 flex */
+.search-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+/* 轮播展示图固定大小 + pagination 靠右 */
+.swiper-slide.mdui-card-media {
+  width: 100%; /* 容器宽度占满100% */
+  overflow: hidden; /* 超出容器的部分隐藏 */
+}
+.swiper-slide.mdui-card-media img {
+  width: 100%; /* 图片宽度占满容器 */
+  height: 200px; /* 图片高度为200px */
+  object-fit: cover; /* 图片覆盖整个容器，保持宽高比 */
+}
+.swiper-pagination {
+    text-align: right;
+}
+
+/* 对话框 100% */
+.wh-100.mdui-dialog {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden; /* 禁止滚动 */  
+  }
+/* 对话框1 iframe */  
+#Dialog1 iframe {
+  width: 100%;
+  height: -webkit-fill-available;
+  position: absolute;
+  border: none;
+  overflow: hidden; /* 禁止滚动 */
+  background-color: rgba(255, 255, 255, 0.0);
+}
+/* 对话框2 自适应配置 */  
+#Dialog2 .mdui-dialog-content {
+  width: 100%;
+  height: 90%;
+  max-height: 92%;
+}
+#Dialog2 .mdui-grid-tile {
+  width: 100%; /* 容器宽度占满100% */
+  overflow: hidden; /* 超出容器的部分隐藏 */
+}
+#Dialog2 .mdui-grid-tile img {
+  width: 100%; /* 图片宽度占满容器 */
+  height: 300px; /* 图片高度为200px */
+  object-fit: cover; /* 图片覆盖整个容器，保持宽高比 */
+}
+/* 对话框4 iframe */  
+#Dialog4 iframe {
+  width: 100%;
+  height: -webkit-fill-available;
+  position: absolute;
+  border: none;
+  overflow: hidden; /* 禁止滚动 */
+  background-color: rgba(255, 255, 255, 0.0);
+}
+
+/* 对话框5 自适应配置 */  
+#Dialog5 .mdui-dialog-content {
+  width: 100%;
+  height: 90%;
+  max-height: 92%;
+}
+
+
+/* 空间图标正方形加透明 */
+#space .mdui-list-item-avatar {
+  border-radius: 2px;
+  background-color: rgba(255, 255, 255, 0.0);
+}

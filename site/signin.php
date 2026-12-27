@@ -1,0 +1,244 @@
+<?php
+require_once __DIR__ . '/jn_core.php';
+require_once __DIR__ . '/ui.php';
+
+/* 单板块签到（前端逐个调用，避免整页卡死） */
+if (isset($_GET['one'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    if (!jn_logged()) {
+        echo json_encode(array('ok' => false, 'msg' => '未登录')); exit;
+    }
+    $cid = (int) $_GET['one'];
+    $r = jn_signin($cid);
+    $msg = isset($r['msg']) ? trim((string)$r['msg']) : '';
+    /* 今天已经签过的板块，官方会直接拒；这不算失败，按“已签过”展示 */
+    $already = ($msg !== '' && (mb_strpos($msg, '已签') !== false || mb_strpos($msg, '签过') !== false || mb_strpos($msg, '重复') !== false));
+    $ok = (isset($r['status']) && $r['status'] == 1) || $already;
+    if ($ok) jn_sign_mark(jn_uid(), $cid);   /* 接口不返回状态时，主页靠这条记录判断今日已签 */
+    echo json_encode(array('ok' => $ok, 'already' => $already, 'msg' => $msg, 'cid' => $cid, 'signed_today' => jn_signed_today(jn_uid())));
+    exit;
+}
+
+$cats = jn_cats_all();
+/* 活动类板块不可签到，直接排除，页面计数与签到列表都按这个走 */
+foreach ($cats as $__k => $__v) {
+    $__t = trim((string)$__v);
+    if (preg_match('/^(3楼|三楼)?活动$/u', $__t) || intval($__k) === 94 || intval($__k) === 33) unset($cats[$__k]);
+}
+?>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0a0d11">
+<title>一键签到 · 小Jn</title>
+<?php echo jn_ui_css(); ?>
+<style>
+@keyframes jnflow{0%{background-position:0 0}to{background-position:28px 0}}
+#bar.running{background-image:repeating-linear-gradient(115deg,#3f8cff 0 10px,#20c7a8 10px 20px);background-size:28px 100%;animation:jnflow .8s linear infinite}
+.jn-start{background:#12202e;border:1px solid #24425c;border-radius:12px;color:#9ec7ff;font-size:13px;line-height:1.5}
+.jn-start b{color:#fff}
+</style>
+</head>
+<body>
+<div class="jn-wrap">
+  <div class="jn-h1">一键签到</div>
+  <div class="jn-sub">共 <?php echo count($cats); ?> 个板块，逐个签到，结果实时刷新</div>
+
+  <?php if (!jn_logged()): ?>
+    <div class="jn-card">
+      <div class="jn-empty">未登录，签到需要先登录</div>
+      <a class="jn-btn block" href="./login.php">去登录</a>
+    </div>
+  <?php else: ?>
+
+  <div class="jn-card tight">
+    <div class="jn-row" style="justify-content:space-between">
+      <div style="font-size:13px;color:var(--tx2)" id="hint">准备就绪，点开始后逐个签到</div>
+      <div class="jn-badge" id="cnt">0 / <?php echo count($cats); ?></div>
+    </div>
+    <div style="height:6px;border-radius:6px;background:#1b242f;margin-top:10px;overflow:hidden">
+      <div id="bar" style="height:100%;width:0;background:linear-gradient(90deg,#3f8cff,#20c7a8);transition:width .25s"></div>
+    </div>
+    <div class="jn-row" style="margin-top:12px">
+      <button class="jn-btn" id="go" onclick="runAll()"><?php echo jn_icon('signin', 15); ?>开始签到</button>
+      <button class="jn-btn ghost" id="stop" onclick="stopAll()" disabled>停止</button>
+    </div>
+  </div>
+
+  <div class="jn-card tight">
+    <div class="jn-card-t"><?php echo jn_icon('clock', 16); ?>签到节奏<span class="jn-tag">可自定义</span></div>
+    <div class="jn-row" style="gap:10px;align-items:flex-end">
+      <div style="flex:1">
+        <div style="font-size:12.5px;color:var(--tx2);margin-bottom:6px">固定间隔（秒）</div>
+        <input id="gapS" type="number" step="0.1" min="0" max="60" inputmode="decimal" value="0.3"
+          style="width:100%;box-sizing:border-box;background:#0d141c;border:1px solid #24303c;border-radius:10px;color:#e7edf5;font-size:15px;padding:10px 11px;outline:none">
+      </div>
+      <div style="flex:1">
+        <div style="font-size:12.5px;color:var(--tx2);margin-bottom:6px">随机追加 0~N 秒</div>
+        <input id="randS" type="number" step="0.1" min="0" max="60" inputmode="decimal" value="0"
+          style="width:100%;box-sizing:border-box;background:#0d141c;border:1px solid #24303c;border-radius:10px;color:#e7edf5;font-size:15px;padding:10px 11px;outline:none">
+      </div>
+    </div>
+    <div class="jn-note" style="margin-top:9px">每个板块签完，会等「固定间隔 + 0~N 秒随机」再去签下一个；间隔太短容易被官方风控，建议 1~3 秒并把随机开着。设置只存本机，下次进来还是这套。</div>
+  </div>
+
+  <div class="jn-card tight">
+    <div class="jn-card-t"><?php echo jn_icon('clock', 16); ?>签到结果<span class="jn-tag" id="sum">等待开始</span></div>
+    <ul class="jn-list" id="log"><li class="jn-empty">还没有开始</li></ul>
+  </div>
+
+  <div class="jn-row" style="margin-top:16px">
+    <a class="jn-btn ghost sm" href="./tool.php"><?php echo jn_icon('home', 15); ?>返回面板</a>
+  </div>
+  <?php endif; ?>
+</div>
+<script>
+var CATS = <?php
+$__cats = array();
+foreach ($cats as $__cid => $__nm) {
+    $__t = trim((string)$__nm);
+    /* 活动类板块不是可签到板块，跳过 */
+    if (preg_match('/^(3楼|三楼)?活动$/u', $__t) || intval($__cid) === 94 || intval($__cid) === 33) continue;
+    $__cats[] = array('id' => intval($__cid), 'name' => $__t);
+}
+echo json_encode($__cats, JSON_UNESCAPED_UNICODE);
+?>;
+var okN = 0, failN = 0, stopFlag = false, idx = 0, running = false;
+var goBtn = document.getElementById('go'), goHTML = goBtn ? goBtn.innerHTML : '';
+
+function el(id) { return document.getElementById(id); }
+function addLog(name, ok, msg) {
+  var ul = el('log');
+  var empty = ul.querySelector('.jn-empty');
+  if (empty) empty.remove();
+  var li = document.createElement('li');
+  li.className = 'jn-item';
+  li.innerHTML = '<span class="jn-badge ' + (ok ? 'g' : 'r') + '">' + (ok ? '成功' : '失败') + '</span>'
+    + '<div class="main"><div class="t">' + name + '</div>'
+    + '<div class="s">' + (msg || (ok ? '已签到' : '签到失败')) + '</div></div>';
+  ul.appendChild(li);
+}
+function setProgress(n) {
+  el('bar').style.width = Math.round(n * 100 / CATS.length) + '%';
+  el('cnt').textContent = n + ' / ' + CATS.length;
+}
+function setRunning(on) {
+  running = on;
+  if (!goBtn) return;
+  goBtn.disabled = on;
+  goBtn.innerHTML = on ? '签到中…' : goHTML;
+  el('stop').disabled = !on;
+  if (on) el('bar').className = 'running'; else el('bar').className = '';
+}
+function stopAll() {
+  if (!running) return;
+  stopFlag = true;
+  el('hint').textContent = '已停止：后面的板块不再签，已打卡的不受影响';
+}
+function runAll() {
+  if (running) return;
+  if (!CATS.length) { el('hint').textContent = '没有读到板块列表，请返回重进本页'; return; }
+  if (idx >= CATS.length) { idx = 0; okN = 0; failN = 0; setProgress(0); }
+
+  /* —— 立刻给反馈，不等第一个请求 —— */
+  stopFlag = false;
+  setRunning(true);
+  el('sum').textContent = '已开始 · 进行中';
+  el('sum').style.color = '#9ec7ff';
+  el('bar').style.width = '3%';
+  var ul = el('log');
+  if (idx === 0) {
+    el('hint').textContent = '已开始签到，共 ' + CATS.length + ' 个板块，正在签第 1 个…';
+    ul.innerHTML = '<li class="jn-empty jn-start">已开始签到 · 共 <b>' + CATS.length + '</b> 个板块，会一个个签，结果实时出现（官方接口偏慢，单个可能要几秒）</li>';
+  } else {
+    el('hint').textContent = '继续签到，共 ' + CATS.length + ' 个板块，从第 ' + (idx + 1) + ' 个开始…';
+    ul.innerHTML += '<li class="jn-empty jn-start">继续签到 · 剩下 <b>' + (CATS.length - idx) + '</b> 个板块</li>';
+  }
+
+  step();
+}
+/* —— 自定义签到节奏：固定间隔 + 0~N 秒随机 —— */
+var gapInput = document.getElementById('gapS'), randInput = document.getElementById('randS');
+var gapSec = 0.3, randSec = 0;
+function readCfg() {
+  var g = parseFloat(gapInput && gapInput.value);
+  var r = parseFloat(randInput && randInput.value);
+  gapSec = isNaN(g) ? 0 : Math.min(Math.max(g, 0), 60);
+  randSec = isNaN(r) ? 0 : Math.min(Math.max(r, 0), 60);
+  try { localStorage.setItem('jn_sign_gap', String(gapSec)); localStorage.setItem('jn_sign_rand', String(randSec)); } catch (e) {}
+}
+function loadCfg() {
+  try {
+    var g = parseFloat(localStorage.getItem('jn_sign_gap'));
+    var r = parseFloat(localStorage.getItem('jn_sign_rand'));
+    if (!isNaN(g)) gapSec = Math.min(Math.max(g, 0), 60);
+    if (!isNaN(r)) randSec = Math.min(Math.max(r, 0), 60);
+  } catch (e) {}
+  if (gapInput) gapInput.value = gapSec;
+  if (randInput) randInput.value = randSec;
+}
+if (gapInput) gapInput.addEventListener('input', readCfg);
+if (randInput) randInput.addEventListener('input', readCfg);
+loadCfg();
+
+function waitThenStep() {
+  if (stopFlag || idx >= CATS.length) { finish(); return; }
+  var ms = Math.round(gapSec * 1000 + (randSec > 0 ? Math.random() * randSec * 1000 : 0));
+  if (ms < 80) { setTimeout(step, 80); return; }
+  var end = Date.now() + ms;
+  function tick() {
+    if (stopFlag) { finish(); return; }
+    var leftMs = end - Date.now();
+    if (leftMs <= 0) { step(); return; }
+    el('hint').textContent = '下一个：' + (idx + 1) + ' / ' + CATS.length + '　·　' + (leftMs / 1000).toFixed(1) + ' 秒后开始';
+    setTimeout(tick, 100);
+  }
+  tick();
+}
+
+function step() {
+  if (stopFlag) { finish(); return; }
+  if (idx >= CATS.length) { finish(); return; }
+  var c = CATS[idx];
+  el('hint').textContent = '正在签到：' + c.name + '（第 ' + (idx + 1) + ' / ' + CATS.length + ' 个）';
+
+  var slowTimer = setTimeout(function () {
+    if (running && idx < CATS.length && CATS[idx].name === c.name) {
+      el('hint').textContent = '正在签到：' + c.name + '（官方接口较慢，仍在等待返回，没卡住）';
+    }
+  }, 3500);
+
+  fetch('./signin.php?one=' + c.id, { credentials: 'same-origin' })
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      clearTimeout(slowTimer);
+      if (j.ok) okN++; else failN++;
+      addLog(c.name, j.ok, j.already ? '今日已签过' : j.msg);
+      idx++; setProgress(idx);
+      el('sum').textContent = '进行中 · 成功 ' + okN + ' · 失败 ' + failN;
+      waitThenStep();
+    })
+    .catch(function () {
+      clearTimeout(slowTimer);
+      failN++; addLog(c.name, false, '网络异常'); idx++; setProgress(idx);
+      waitThenStep();
+    });
+}
+function finish() {
+  setRunning(false);
+  setProgress(idx);
+  if (stopFlag) {
+    el('hint').textContent = '已手动停止，可再点开始继续剩下的板块';
+    el('sum').textContent = '已停止 · 成功 ' + okN + ' · 失败 ' + failN;
+    el('sum').style.color = '#e0a33a';
+  } else {
+    el('hint').textContent = '全部完成，共 ' + CATS.length + ' 个板块';
+    el('sum').textContent = '完成 · 成功 ' + okN + ' · 失败 ' + failN;
+    el('sum').style.color = failN ? '#e0a33a' : '#38c172';
+  }
+}
+</script>
+</body>
+</html>

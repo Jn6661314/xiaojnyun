@@ -1,0 +1,115 @@
+<?php
+require_once __DIR__ . '/jn_core.php';
+require_once __DIR__ . '/ui.php';
+
+$nick = jn_name(); $uid = jn_uid(); $lv = '-'; $crd = 0; $intg = 0; $ava = ''; $exp = 0; $sign = 0;
+if (jn_logged()) {
+    $r = jn_api('user/info', array('user_id' => jn_uid()));
+    if (isset($r['status']) && $r['status'] == 1) {
+        $f = jn_user_fields($r);
+        if ($f['nick'] !== '') $nick = $f['nick'];
+        if ($f['uid'] !== '')  $uid  = $f['uid'];
+        if ($f['level'] !== '') $lv  = $f['level'];
+        $crd  = $f['credits'];
+        $intg = $f['integral'];
+        $exp  = $f['experience'];
+        $ava  = $f['avatar'];
+        $sign = !empty($f['isSign']) ? 1 : (jn_signed_today(jn_uid()) ? 1 : 0);
+    }
+}
+$cats = jn_cats_all();
+$accs = jn_acc_all();
+$tiles = array(
+    array('signin.php',   'signin',    '一键签到', '全部板块逐个签'),
+    array('accounts.php', 'account',   '账号管理', count($accs) . ' 个已存账号'),
+    array('community.php','community', '社区',     '板块 · 热帖'),
+    array('idquery.php',  'search',    'ID 查询',  '链接转 ID'),
+    array('stats.php',    'chart',     '板块统计', '按热度排序'),
+    array('message2.php', 'message',   '消息',     '回复 · 通知'),
+    array('favorites.php','star',      '我的收藏', '收藏的帖子'),
+    array('friendship.php','users',    '关注粉丝', '关系列表'),
+    array('mpost.php',    'doc',       '我的帖子', '发帖记录'),
+    array('water.php',    'spark',     '批量水帖', '格式 1-4 · 生成文案'),
+    array('ai.php',       'spark',     'AI 写内容', '接自己的 AI'),
+    array('yy.php',       'doc',       '一言',     '随机一句话'),
+    array('hulu.php',     'star',      '送葫芦',   '给帖子送葫芦'),
+    array('oldtools.php', 'shield',    '旧工具目录', '云端版 68 项'),
+    array('tool_old.php', 'shield',    '旧控制面板', '原样保留'),
+    array('src.php',      'doc',       '源码',     '本仓库'),
+);
+?>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0a0d11">
+<title>小Jn · 面板</title>
+<?php echo jn_ui_css(); ?>
+</head>
+<body>
+<div class="jn-wrap">
+
+  <div class="jn-hero">
+    <?php if (jn_logged()): ?>
+      <div class="jn-idline">
+        <div class="jn-avatar">
+          <?php if ($ava !== ''): ?><img src="<?php echo htmlspecialchars($ava, ENT_QUOTES, 'UTF-8'); ?>" referrerpolicy="no-referrer" alt=""><?php else: echo htmlspecialchars(mb_substr($nick, 0, 1, 'UTF-8'), ENT_QUOTES, 'UTF-8'); endif; ?>
+        </div>
+        <div style="min-width:0">
+          <div class="jn-name"><?php echo htmlspecialchars($nick, ENT_QUOTES, 'UTF-8'); ?></div>
+          <div class="jn-meta">UID <?php echo $uid; ?> · Lv.<?php echo $lv; ?> · <?php echo $sign ? '今日已签到' : '今日未签到'; ?></div>
+        </div>
+      </div>
+      <div class="jn-stats">
+        <div class="jn-stat"><b><?php echo number_format((int)$crd); ?></b><i>葫芦</i></div>
+        <div class="jn-stat"><b><?php echo number_format((int)$intg); ?></b><i>贡献</i></div>
+        <div class="jn-stat"><b><?php echo number_format((int)$exp); ?></b><i>经验</i></div>
+      </div>
+      <div class="jn-row" style="margin-top:13px;position:relative;z-index:1">
+        <a class="jn-btn sm" href="./signin.php"><?php echo jn_icon('signin', 15); ?>一键签到</a>
+        <a class="jn-btn sm ghost" href="./user.php?uid=<?php echo $uid; ?>">我的主页</a>
+        <a class="jn-btn sm ghost" href="./accounts.php">切换账号</a>
+        <a class="jn-btn sm ghost" href="./login.php?logout=1" onclick="return confirm('确定退出当前账号？退出后需要重新登录。')">退出</a>
+      </div>
+    <?php else: ?>
+      <div class="jn-idline">
+        <div class="jn-avatar"><?php echo jn_icon('account', 24); ?></div>
+        <div>
+          <div class="jn-name">未登录</div>
+          <div class="jn-meta">登录后可签到、收藏、点赞、看消息</div>
+        </div>
+      </div>
+      <div class="jn-row" style="margin-top:14px;position:relative;z-index:1">
+        <a class="jn-btn" href="./login.php" style="flex:1">手机号 + 密码登录</a>
+      </div>
+    <?php endif; ?>
+  </div>
+
+  <div class="jn-card">
+    <div class="jn-card-t"><?php echo jn_icon('spark', 17); ?>功能<span class="jn-tag"><?php echo count($cats); ?> 板块已接入</span></div>
+    <div class="jn-grid">
+      <?php foreach ($tiles as $t): ?>
+        <a class="jn-tile" href="./<?php echo $t[0]; ?>">
+          <span class="ico"><?php echo jn_icon($t[1], 20); ?></span>
+          <b><?php echo $t[2]; ?></b>
+          <i><?php echo $t[3]; ?></i>
+        </a>
+      <?php endforeach; ?>
+    </div>
+  </div>
+
+  <div class="jn-card">
+    <div class="jn-card-t"><?php echo jn_icon('shield', 17); ?>云端版旧工具<span class="jn-tag">原样保留</span></div>
+    <div class="jn-note">云端版 171 个页面全部保留，已逐页探活：能跑的直接进，跑不通的会给出原因说明，不会再静默跳走。</div>
+    <div class="jn-row" style="margin-top:12px">
+      <a class="jn-btn sm ghost" href="./oldtools.php">旧工具目录</a>
+      <a class="jn-btn sm ghost" href="./tool_old.php">旧控制面板</a>
+      <a class="jn-btn sm ghost" href="./src.php">源码</a>
+    </div>
+  </div>
+
+  <div style="text-align:center;margin-top:18px" class="jn-note">小Jn 融合版 v2.4 · 本地运行 · 账号信息只存在本机</div>
+</div>
+</body>
+</html>

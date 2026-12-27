@@ -1,0 +1,190 @@
+<?php require_once __DIR__ . '/jn_core.php'; ?>
+<?php require_once __DIR__ . '/ui.php'; ?>
+<?php
+$lines = array(); $ai_err = ''; $genDone = false; $style = '日常'; $n = 5;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['act']) && $_POST['act'] === 'gen') {
+    $genDone = true;
+    $n = isset($_POST['n']) ? (int)$_POST['n'] : 5;
+    $style = isset($_POST['style']) ? trim((string)$_POST['style']) : '日常';
+    if ($style === '') $style = '日常';
+    $r = jn_gen_lines($n, $style);
+    $lines = $r['lines'];
+    $ai_err = $r['ai_err'];
+}
+$conf = jn_ai_conf();
+$hasAI = ($conf['base'] !== '' && $conf['key'] !== '');
+$styles = array('日常', '游戏吐槽', '校园', '吃饭', '通勤', '熬夜', '宿舍', '求问求助');
+$fmts = array(
+    array('st1.php', '格式 1', '短句水帖', '一句话，最像随手发的'),
+    array('st2.php', '格式 2', '带表情', '加表情和换行'),
+    array('st3.php', '格式 3', '长段落', '多行描述，像日记'),
+    array('st4.php', '格式 4', '问答体', '抛问题引回复'),
+);
+?>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0a0d11">
+<title>批量水帖 · 小Jn</title>
+<?php echo jn_ui_css(); ?>
+<style>
+.wt-in{width:100%;box-sizing:border-box;background:#0d141c;border:1px solid #24303c;border-radius:10px;color:#e7edf5;font:14px/1.5 -apple-system,sans-serif;padding:11px 12px;outline:none}
+.wt-lab{display:block;font-size:12.5px;color:#8896a6;margin:12px 0 6px}
+.wt-out{list-style:none;padding:0;margin:0}
+.wt-out li{display:flex;gap:10px;align-items:flex-start;padding:11px 0;border-bottom:1px solid #1b2530}
+.wt-out li:last-child{border-bottom:0}
+.wt-out .tt{flex:1;font-size:14px;line-height:1.65;color:#e2e9f2;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div class="jn-wrap">
+
+  <h1 class="jn-h1">批量水帖</h1>
+  <div class="jn-sub">先生成内容，再一键复制粘贴到发帖框</div>
+
+  <div class="jn-card">
+    <div class="jn-alert info">发帖接口的 <b>sign 已经能过</b>，但正文与 <code>patcha</code> 是官方 APP 里的原生加密对、图片还要先传到官方 CDN，网页端仍然发不出去。<br>这里的用法是：写好标题 + 正文、选好图片 → 一键复制 → 到 APP 里粘贴发帖（图片在 APP 里再选一次）。</div>
+  </div>
+
+  <div class="jn-card">
+    <div class="jn-card-t"><?php echo jn_icon('doc', 17); ?>图文帖编辑<span class="jn-tag">可带图</span></div>
+    <label class="wt-lab">标题（5~32 字）</label>
+    <input class="wt-in" id="edTitle" maxlength="32" placeholder="给帖子起个标题">
+    <label class="wt-lab">正文（5~2000 字）</label>
+    <textarea class="wt-in" id="edBody" rows="5" maxlength="2000" placeholder="想说的话，或先把上面生成的文案粘进来"></textarea>
+    <label class="wt-lab">图片（最多 9 张，只在本地预览，不会上传）</label>
+    <div class="jn-row" style="gap:8px;align-items:center">
+      <input id="edImgs" type="file" accept="image/*" multiple style="flex:1;font-size:12.5px;color:#9fb0c4">
+      <span class="jn-badge" id="edCnt">0 / 9</span>
+    </div>
+    <div id="edPrev" style="display:flex;gap:8px;overflow-x:auto;margin-top:10px"></div>
+    <div class="jn-row" style="margin-top:12px">
+      <button class="jn-btn" type="button" onclick="copyPost(this)">复制标题+正文</button>
+      <button class="jn-btn ghost" type="button" onclick="fromGen()">把生成的第 1 条填进来</button>
+    </div>
+  </div>
+
+  <div class="jn-card">
+    <div class="jn-card-t"><?php echo jn_icon('spark', 17); ?>生成文案<span class="jn-tag"><?php echo $hasAI ? '我的 AI' : '内置语料'; ?></span></div>
+    <form method="post">
+      <input type="hidden" name="act" value="gen">
+      <label class="wt-lab">几条</label>
+      <select class="wt-in" name="n">
+        <?php foreach (array(3, 5, 8, 10, 15, 20) as $v): ?>
+          <option value="<?php echo $v; ?>"<?php echo $v === $n ? ' selected' : ''; ?>><?php echo $v; ?> 条</option>
+        <?php endforeach; ?>
+      </select>
+      <label class="wt-lab">风格</label>
+      <select class="wt-in" name="style">
+        <?php foreach ($styles as $st): ?>
+          <option value="<?php echo htmlspecialchars($st, ENT_QUOTES, 'UTF-8'); ?>"<?php echo $st === $style ? ' selected' : ''; ?>><?php echo htmlspecialchars($st, ENT_QUOTES, 'UTF-8'); ?></option>
+        <?php endforeach; ?>
+      </select>
+      <div class="jn-row" style="margin-top:14px">
+        <button class="jn-btn block" type="submit"><?php echo jn_icon('spark', 15); ?>生成</button>
+      </div>
+    </form>
+    <?php if ($genDone): ?>
+      <?php if ($ai_err !== ''): ?>
+        <div class="jn-alert err">AI 调用失败：<?php echo htmlspecialchars($ai_err, ENT_QUOTES, 'UTF-8'); ?>（下面用的是内置语料）</div>
+      <?php endif; ?>
+      <?php if (empty($lines)): ?>
+        <div class="jn-empty">没生成出内容</div>
+      <?php else: ?>
+        <ul class="wt-out">
+          <?php foreach ($lines as $ln): ?>
+            <li>
+              <div class="tt" data-t="<?php echo htmlspecialchars($ln, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($ln, ENT_QUOTES, 'UTF-8'); ?></div>
+              <button class="jn-btn sm ghost" type="button" onclick="cpText(this)">复制</button>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+        <div class="jn-row" style="margin-top:12px">
+          <a class="jn-btn sm ghost" href="./ai.php">改 AI 设置</a>
+          <a class="jn-btn sm ghost" href="./community.php">去社区发帖</a>
+        </div>
+      <?php endif; ?>
+    <?php endif; ?>
+  </div>
+
+  <div class="jn-card">
+    <div class="jn-card-t"><?php echo jn_icon('doc', 17); ?>四种水帖格式<span class="jn-tag">老页面</span></div>
+    <div class="jn-sub" style="margin:0 0 10px">这几个是云端版自带的老格式页，会自己调接口尝试发帖；接口受限时可能失败，失败就手动粘贴</div>
+    <div class="jn-grid">
+      <?php foreach ($fmts as $f): ?>
+        <a class="jn-tile" href="./<?php echo $f[0]; ?>">
+          <div class="jn-tile-t"><?php echo $f[1]; ?> · <?php echo $f[2]; ?></div>
+          <div class="jn-tile-s"><?php echo $f[3]; ?></div>
+        </a>
+      <?php endforeach; ?>
+    </div>
+  </div>
+
+  <div class="jn-row" style="margin:14px 0 28px">
+    <a class="jn-btn ghost" href="./tool.php" style="flex:1">返回面板</a>
+  </div>
+</div>
+<script>
+var edImgs = [], MAXIMG = 9;
+function fmtSize(n){ return n > 1024*1024 ? (n/1024/1024).toFixed(1)+'MB' : Math.round(n/1024)+'KB'; }
+function renderPrev(){
+  var box = document.getElementById('edPrev');
+  box.innerHTML = edImgs.map(function(it, i){
+    return '<div style="position:relative;flex:0 0 auto">' +
+      '<img src="' + it.url + '" style="width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid #24303c">' +
+      '<div style="position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.62);color:#cfe0f5;font-size:10px;text-align:center;border-radius:0 0 10px 10px">' + it.w + '×' + it.h + '</div>' +
+      '<button type="button" onclick="delImg(' + i + ')" style="position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:#e0534f;color:#fff;font-size:13px;line-height:1">×</button>' +
+      '</div>';
+  }).join('');
+  document.getElementById('edCnt').textContent = edImgs.length + ' / ' + MAXIMG;
+}
+function delImg(i){ edImgs.splice(i,1); renderPrev(); }
+document.getElementById('edImgs').addEventListener('change', function(e){
+  var files = Array.prototype.slice.call(e.target.files || []);
+  files.forEach(function(f){
+    if (edImgs.length >= MAXIMG) return;
+    var rd = new FileReader();
+    rd.onload = function(){
+      var im = new Image();
+      im.onload = function(){ edImgs.push({ url: rd.result, w: im.naturalWidth, h: im.naturalHeight, name: f.name, size: f.size }); renderPrev(); };
+      im.src = rd.result;
+    };
+    rd.readAsDataURL(f);
+  });
+  e.target.value = '';
+});
+function copyPost(btn){
+  var t = (document.getElementById('edTitle').value || '').trim();
+  var b = (document.getElementById('edBody').value || '').trim();
+  var pic = edImgs.length ? ('\n\n[图片 ' + edImgs.length + ' 张：' + edImgs.map(function(x){return x.name+' '+x.w+'×'+x.h;}).join('、') + ']') : '';
+  if (!t && !b) { btn.textContent = '先写点东西'; setTimeout(function(){btn.textContent='复制标题+正文';},1200); return; }
+  var all = (t ? t + '\n\n' : '') + b + pic;
+  copyRaw(all, btn, '复制标题+正文');
+}
+function fromGen(){
+  var first = document.querySelector('.wt-out .tt');
+  if (!first) { alert('上面还没有生成内容，先点一次生成'); return; }
+  document.getElementById('edBody').value = first.getAttribute('data-t') || first.innerText;
+}
+function copyRaw(t, btn, label){
+  function done(ok){ btn.textContent = ok ? '已复制' : '复制失败'; setTimeout(function(){ btn.textContent = label; }, 1200); }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(t).then(function(){ done(true); }, function(){ fb(); });
+  } else { fb(); }
+  function fb(){ try { var ta=document.createElement('textarea'); ta.value=t; ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select(); var ok=document.execCommand('copy'); document.body.removeChild(ta); done(ok); } catch(e){ done(false); } }
+}
+function cpText(btn){
+  var t = btn.parentNode.querySelector('.tt').getAttribute('data-t') || '';
+  function done(ok){ btn.textContent = ok ? '已复制' : '复制失败'; setTimeout(function(){ btn.textContent='复制'; }, 1200); }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(t).then(function(){ done(true); }, function(){ fb(); });
+  } else { fb(); }
+  function fb(){ try { var ta=document.createElement('textarea'); ta.value=t; ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select(); var ok=document.execCommand('copy'); document.body.removeChild(ta); done(ok); } catch(e){ done(false); } }
+}
+</script>
+</body>
+</html>
