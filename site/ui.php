@@ -49,7 +49,7 @@ html,body{margin:0;padding:0}
 body{background:radial-gradient(1200px 400px at 50% -160px,rgba(63,140,255,.16),transparent 70%),var(--bg);
   color:var(--tx);font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
   -webkit-font-smoothing:antialiased}
-.jn-wrap{max-width:720px;margin:0 auto;padding:16px 14px 48px}
+.jn-wrap{max-width:720px;margin:0 auto;padding:64px 14px 48px}
 a{color:var(--acc);text-decoration:none}
 .jn-h1{font-size:22px;font-weight:700;letter-spacing:.2px;margin:6px 0 4px}
 .jn-sub{color:var(--tx2);font-size:13px;margin-bottom:4px}

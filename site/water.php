@@ -44,6 +44,14 @@ $fmts = array(
   <h1 class="jn-h1">批量水帖</h1>
   <div class="jn-sub">先生成内容，再一键复制粘贴到发帖框</div>
 
+  <div class="jn-card" style="padding:12px 14px">
+    <?php if (jn_logged()): ?>
+      <div class="jn-alert ok" style="margin:0">已登录：<b><?php echo htmlspecialchars(jn_name() !== '' ? jn_name() : '小Jn', ENT_QUOTES, 'UTF-8'); ?></b>（UID <?php echo htmlspecialchars(jn_uid(), ENT_QUOTES, 'UTF-8'); ?>）· 令牌失效时会自动重登</div>
+    <?php else: ?>
+      <div class="jn-alert err" style="margin:0">还没登录，先 <a href="./login.php?force=1">去登录</a>，登录后回这里</div>
+    <?php endif; ?>
+  </div>
+
   <div class="jn-card">
     <div class="jn-alert info">发帖接口的 <b>sign 已经能过</b>，但正文与 <code>patcha</code> 是官方 APP 里的原生加密对、图片还要先传到官方 CDN，网页端仍然发不出去。<br>这里的用法是：写好标题 + 正文、选好图片 → 一键复制 → 到 APP 里粘贴发帖（图片在 APP 里再选一次）。</div>
   </div>
@@ -54,12 +62,17 @@ $fmts = array(
     <input class="wt-in" id="edTitle" maxlength="32" placeholder="给帖子起个标题">
     <label class="wt-lab">正文（5~2000 字）</label>
     <textarea class="wt-in" id="edBody" rows="5" maxlength="2000" placeholder="想说的话，或先把上面生成的文案粘进来"></textarea>
-    <label class="wt-lab">图片（最多 9 张，只在本地预览，不会上传）</label>
+    <label class="wt-lab">图片（最多 9 张，选好后点「上传图片」拿到链接）</label>
     <div class="jn-row" style="gap:8px;align-items:center">
       <input id="edImgs" type="file" accept="image/*" multiple style="flex:1;font-size:12.5px;color:#9fb0c4">
       <span class="jn-badge" id="edCnt">0 / 9</span>
     </div>
     <div id="edPrev" style="display:flex;gap:8px;overflow-x:auto;margin-top:10px"></div>
+    <div class="jn-row" style="gap:8px;margin-top:10px">
+      <button class="jn-btn sm" type="button" onclick="uploadAll(this)">上传图片</button>
+      <button class="jn-btn sm ghost" type="button" onclick="copyImgTags(this)">复制图片标签</button>
+    </div>
+    <div class="jn-sub" style="margin-top:7px;font-size:12px">上传后拿到的是本站直链（云端版可外链）；官方图床需要葫芦侠 CDN 权限，本站通道更适合自己看图。</div>
     <div class="jn-row" style="margin-top:12px">
       <button class="jn-btn" type="button" onclick="copyPost(this)">复制标题+正文</button>
       <button class="jn-btn ghost" type="button" onclick="fromGen()">把生成的第 1 条填进来</button>
@@ -111,7 +124,7 @@ $fmts = array(
 
   <div class="jn-card">
     <div class="jn-card-t"><?php echo jn_icon('doc', 17); ?>四种水帖格式<span class="jn-tag">老页面</span></div>
-    <div class="jn-sub" style="margin:0 0 10px">这几个是云端版自带的老格式页，会自己调接口尝试发帖；接口受限时可能失败，失败就手动粘贴</div>
+    <div class="jn-sub" style="margin:0 0 10px">四个格式页：按格式生成可直接复制的文案，不再自动调发帖接口（老通道已关）</div>
     <div class="jn-grid">
       <?php foreach ($fmts as $f): ?>
         <a class="jn-tile" href="./<?php echo $f[0]; ?>">
@@ -136,7 +149,7 @@ function renderPrev(){
       '<img src="' + it.url + '" style="width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid #24303c">' +
       '<div style="position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.62);color:#cfe0f5;font-size:10px;text-align:center;border-radius:0 0 10px 10px">' + it.w + '×' + it.h + '</div>' +
       '<button type="button" onclick="delImg(' + i + ')" style="position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:#e0534f;color:#fff;font-size:13px;line-height:1">×</button>' +
-      '</div>';
+      '</div>' + (it.link ? '<div style="font-size:10px;color:#5fbf7f;margin-top:3px;text-align:center">已上传</div>' : (it.err ? '<div style="font-size:10px;color:#e0534f;margin-top:3px;text-align:center">失败</div>' : ''));
   }).join('');
   document.getElementById('edCnt').textContent = edImgs.length + ' / ' + MAXIMG;
 }
@@ -155,6 +168,44 @@ document.getElementById('edImgs').addEventListener('change', function(e){
   });
   e.target.value = '';
 });
+var edUrls = [];
+function uploadAll(btn){
+  if (!edImgs.length) { btn.textContent = '先选图片'; setTimeout(function(){btn.textContent='上传图片';},1200); return; }
+  btn.disabled = true; btn.textContent = '上传中 0/' + edImgs.length;
+  var i = 0, okN = 0, failN = 0;
+  edUrls = [];
+  function next(){
+    if (i >= edImgs.length) {
+      btn.disabled = false; btn.textContent = '上传图片';
+      renderPrev();
+      alert('上传完成：成功 ' + okN + ' 张' + (failN ? '，失败 ' + failN + ' 张' : '') + (okN ? '\n已生成直链，可点「复制图片标签」' : ''));
+      return;
+    }
+    var it = edImgs[i], fd = new FormData();
+    var blob = dataUrlToBlob(it.url);
+    fd.append('file', blob, 'img' + i + '.' + (blob.type.split('/')[1] || 'png'));
+    fd.append('mode', 'site');
+    fetch('upl.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        if (j && j.ok) { it.link = j.url; edUrls.push(j.url); okN++; } else { failN++; it.err = (j && j.msg) || '失败'; }
+      })
+      .catch(function(e){ failN++; it.err = '网络错误'; })
+      .then(function(){ i++; btn.textContent = '上传中 ' + i + '/' + edImgs.length; renderPrev(); setTimeout(next, 120); });
+  }
+  next();
+}
+function dataUrlToBlob(d){
+  var parts = d.split(','), mime = parts[0].match(/:(.*?);/)[1];
+  var bin = atob(parts[1]), arr = new Uint8Array(bin.length);
+  for (var k = 0; k < bin.length; k++) arr[k] = bin.charCodeAt(k);
+  return new Blob([arr], { type: mime });
+}
+function copyImgTags(btn){
+  if (!edUrls.length) { btn.textContent = '先上传'; setTimeout(function(){btn.textContent='复制图片标签';},1200); return; }
+  var html = edUrls.map(function(u){ return '<img src="' + u + '">'; }).join('\n');
+  copyRaw(html, btn, '复制图片标签');
+}
 function copyPost(btn){
   var t = (document.getElementById('edTitle').value || '').trim();
   var b = (document.getElementById('edBody').value || '').trim();
