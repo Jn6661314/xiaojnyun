@@ -53,7 +53,7 @@ $fmts = array(
   </div>
 
   <div class="jn-card">
-    <div class="jn-alert info">发帖接口的 <b>sign 已经能过</b>，但正文与 <code>patcha</code> 是官方 APP 里的原生加密对、图片还要先传到官方 CDN，网页端仍然发不出去。<br>这里的用法是：写好标题 + 正文、选好图片 → 一键复制 → 到 APP 里粘贴发帖（图片在 APP 里再选一次）。</div>
+    <div class="jn-alert info">装了这个 APK 之后就能直接发帖了：APK 里带了官方原生签名库（<code>libhuluxia-lib.so</code>），<a href="./newpost.php"><b>去「发帖」页</b></a> 填好标题正文 + 图片 key 点发布就行。<br>纯网页版（没装 APK）没有原生库，只能在这里生成文案 → 一键复制 → 到 APP 里粘贴发帖。</div>
   </div>
 
   <div class="jn-card">
@@ -124,7 +124,7 @@ $fmts = array(
 
   <div class="jn-card">
     <div class="jn-card-t"><?php echo jn_icon('doc', 17); ?>四种水帖格式<span class="jn-tag">老页面</span></div>
-    <div class="jn-sub" style="margin:0 0 10px">四个格式页：按格式生成可直接复制的文案，不再自动调发帖接口（老通道已关）</div>
+    <div class="jn-sub" style="margin:0 0 10px">四个格式页：按格式生成文案，复制后到「发帖」页（APK 内）粘贴即可直接发布</div>
     <div class="jn-grid">
       <?php foreach ($fmts as $f): ?>
         <a class="jn-tile" href="./<?php echo $f[0]; ?>">

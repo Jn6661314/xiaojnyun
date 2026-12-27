@@ -105,6 +105,101 @@ function jn_pub()
     );
 }
 
+/* ---------------- 原生签名桥（APK 内 libhuluxia-lib.so + TCP 8130） ----------------
+   说明：post/create 等写接口的 sign 由官方原生库 ffb(str, long) 计算，
+   网页/纯 PHP 无法复现；APK 内科 MainActivity 启动 SignBridge 监听 127.0.0.1:8130，
+   这里把「按 key 字典序拼接的待签串」发过去换签名。 */
+function jn_native_sign($str)
+{
+    $fp = @stream_socket_client('tcp://127.0.0.1:8130', $errno, $errstr, 1.2);
+    if (!$fp) return '';
+    stream_set_timeout($fp, 2);
+    @fwrite($fp, rawurlencode($str) . "\n");
+    $line = @fgets($fp, 8192);
+    @fclose($fp);
+    if ($line === false) return '';
+    return trim($line);
+}
+
+/* 与 Java Arrays.sort(String[]) + "key+value" 拼接一致（key 均为 ASCII） */
+function jn_join_sorted(array $map)
+{
+    $keys = array_keys($map);
+    sort($keys, SORT_STRING);
+    $sb = '';
+    foreach ($keys as $k) {
+        $sb .= $k . (isset($map[$k]) ? (string)$map[$k] : '');
+    }
+    return $sb;
+}
+
+function jn_native_ready()
+{
+    $fp = @stream_socket_client('tcp://127.0.0.1:8130', $errno, $errstr, 0.6);
+    if (!$fp) return false;
+    @fclose($fp);
+    return true;
+}
+
+/* 发帖：sign 覆盖 title/detail/images/device_code/_key/voice 六个字段 */
+function jn_post_create($title, $detail, $images, $catId, $tagId)
+{
+    /* 2026-12 实测可用组合（MuMu + 原生库真机验证）：
+       接口 /post/create/ANDROID/4.1.8（4.2.2 亦可），sign = 原生 ffb(按字典序拼 6 字段：
+       _key detail device_code images title voice)；必须带上 voice/patcha/user_ids/remindTopics/
+       is_app_link 这些老字段，type=0、is_app_post=0，否则服务端回 104「没有权限使用图文混编」。 */
+    $dev = '[d]' . jn_uuid();
+    $signMap = array(
+        'title'       => $title,
+        'detail'      => $detail,
+        'images'      => $images,
+        'device_code' => $dev,
+        '_key'        => jn_key(),
+        'voice'       => '',
+    );
+    $sign = jn_native_sign(jn_join_sorted($signMap));
+    if ($sign === '') {
+        return array('status' => '-9', 'code' => -9, 'msg' => '签名桥未启动：只有在 APK 里才能发帖（网页版没有原生签名库）');
+    }
+    $p = jn_pub();
+    $p['device_code'] = $dev;
+    $p['_key'] = jn_key();
+    $p['title'] = $title;
+    $p['detail'] = $detail;
+    $p['images'] = $images;
+    $p['voice'] = '';
+    $p['patcha'] = '';
+    $p['user_ids'] = '';
+    $p['remindTopics'] = '';
+    $p['is_app_link'] = '3';
+    $p['cat_id'] = (string)$catId;
+    $p['tag_id'] = (string)$tagId;
+    $p['type'] = '0';
+    $p['is_app_post'] = '0';
+    $p['draft_id'] = '0';
+    $p['app_post_version'] = '4.4.1.8';
+    $p['app_post_size'] = '0';
+    $p['app_post_system'] = '0';
+    $p['app_post_url'] = '';
+    $p['app_post_language'] = 'zh';
+    $p['app_orientation'] = '1';
+    $p['app_post_screenshots'] = '';
+    $p['recommendTopics'] = '';
+    $p['lng'] = '0.0';
+    $p['lat'] = '0.0';
+    $p['sign'] = $sign;
+
+    $qs = http_build_query($p);
+    $last = null;
+    foreach (array('4.1.8', '4.2.2') as $v) {
+        $r = jn_curl(JN_HOST . '/post/create/ANDROID/' . $v, $qs);
+        if (isset($r['status']) && $r['status'] == 1) return $r;
+        $last = $r;
+        if (is_array($r) && isset($r['code']) && (int)$r['code'] === 104) break;
+    }
+    return $last === null ? array('status' => '-3', 'msg' => '无响应') : $last;
+}
+
 function jn_sign($map)
 {
     ksort($map);

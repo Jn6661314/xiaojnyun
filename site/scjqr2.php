@@ -47,12 +47,13 @@ $h=$i;
 if($h<=4){
 
 // 打开需要操作的文件（此处为example.txt）
-    $file = fopen($filename, "r");
+    $file = @fopen($filename, "r");
     $output = "";
+    if(!$file){ echo "<br>记录文件不存在，已跳过"; }
     $lineToDelete =$y ;  // 需要删除的行号
  
     // 读取文件内容并逐行进行处理
-    while(!feof($file)) {
+    while($file && !feof($file)) {
         $line = fgets($file);
         $count++;
         // 判断当前行是否为需要删除的行
@@ -61,12 +62,12 @@ if($h<=4){
         }
     }
  
-    fclose($file);
+    if($file){ fclose($file); }
  
     // 将处理后的内容重新写入原文件中
     $file = fopen($filename, "w");
     fwrite($file, $output);
-    fclose($file);
+    if($file){ fclose($file); }
 
 echo <<<EOF
 <br><div class="mdui-spinner mdui-spinner-colorful"></div>
