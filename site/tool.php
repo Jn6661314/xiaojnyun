@@ -32,13 +32,13 @@ $tiles = array(
     array('newpost.php',  'plus',      '发帖',     '原生签名 · 直发'),
     array('signsvc.php',  'shield',    '签名诊断', '检查原生桥'),
     array('water.php',    'spark',     '批量水帖', '生成文案 · 图文编辑'),
-    array('upload.php',   'doc',       '图片上传', '选图拿直链'),
-    array('ai.php',       'spark',     'AI 写内容', '接自己的 AI'),
-    array('yy.php',       'doc',       '一言',     '随机一句话'),
-    array('hulu.php',     'star',      '送葫芦',   '给帖子送葫芦'),
-    array('oldtools.php', 'shield',    '旧工具目录', '云端版 68 项'),
-    array('tool_old.php', 'shield',    '旧控制面板', '原样保留'),
-    array('src.php',      'doc',       '源码',     '本仓库'),
+    array('upload.php',   'image',     '图片上传', '选图拿直链'),
+    array('ai.php',       'robot',     'AI 写内容', '接自己的 AI'),
+    array('yy.php',       'quote',     '一言',     '随机一句话'),
+    array('hulu.php',     'gift',      '送葫芦',   '给帖子送葫芦'),
+    array('oldtools.php', 'grid',      '旧工具目录', '云端版 68 项'),
+    array('tool_old.php', 'sliders',   '旧控制面板', '原样保留'),
+    array('src.php',      'code',      '源码',     '本仓库'),
 );
 ?>
 <!DOCTYPE html>
@@ -112,7 +112,7 @@ $tiles = array(
     </div>
   </div>
 
-  <div style="text-align:center;margin-top:18px" class="jn-note">小Jn 融合版 v2.4 · 本地运行 · 账号信息只存在本机</div>
+  <div style="text-align:center;margin-top:18px" class="jn-note">小Jn 融合版 v2.5.3 · 本地运行 · 账号信息只存在本机</div>
 </div>
 </body>
 </html>
