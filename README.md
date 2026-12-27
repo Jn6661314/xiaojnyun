@@ -15,9 +15,9 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.4.7，覆盖安装即可，离线可用 | https://aka.doubaocdn.com/s/GSbwtqQIK9 |
-| 网页部署包 | 整站源码 zip（12MB，含资源） | https://aka.doubaocdn.com/s/yD0jqGRE6u |
-| 上一版 APK | v2.4.5（保留备回） | https://aka.doubaocdn.com/s/OaHArgKUZz |
+| Android APK | v2.4.7（42MB），覆盖安装即可，离线可用 | https://aka.doubaocdn.com/s/GSbwtqQIK9 |
+| 网页部署包 | 整站源码 zip（v2.4.7，12MB，含资源） | https://aka.doubaocdn.com/s/4yRUudqHHs |
+| 上一版 APK | v2.4.6（保留备回） | https://aka.doubaocdn.com/s/sCUS7XmxUO |
 
 ## v2.4.7 更新
 
