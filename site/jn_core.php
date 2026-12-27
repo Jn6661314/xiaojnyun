@@ -1,0 +1,995 @@
+<?php
+/* ===================================================================
+ * jn_core.php —— 小Jn葫芦侠 融合版 统一接口层
+ *  - 统一签名（4.3.x 真盐 + ksort 拼接）
+ *  - 统一版本表（每条接口用实测可用的版本，失效自动降级重试）
+ *  - 统一登录态（cookie: ekey / uid / name / _key）
+ *  - 统一 UI 注入（自动给所有页面加顶部身份条 + 移动端适配）
+ * =================================================================== */
+
+if (defined('JN_CORE')) return;
+define('JN_CORE', '1.0');
+
+@date_default_timezone_set('Asia/Shanghai');
+error_reporting(E_ALL & ~E_NOTICE & ~E_DEPRECATED & ~E_WARNING);
+
+define('JN_HOST', 'https://floor.huluxia.com');
+define('JN_SALT', 'dc9ae0b1c8bae7ccf421cd1607bc3b14');
+define('JN_DEVICE', '[d]jn-0000-4a7c-9c1e-8f2b6d5a1c33');
+define('JN_UA', 'okhttp/3.12.0');
+
+require_once __DIR__ . '/jn_compat.php';
+
+/* ---------------- 登录态归一（老页面只认 GET/POST 参数，这里用 cookie 兜底） ---------------- */
+function jn_auth_bridge()
+{
+    static $done = false;
+    if ($done) return;
+    $done = true;
+
+    $k = '';
+    if (!empty($_COOKIE['ekey'])) $k = (string) $_COOKIE['ekey'];
+    elseif (!empty($_COOKIE['_key'])) $k = (string) $_COOKIE['_key'];
+    elseif (!empty($_COOKIE['key'])) $k = (string) $_COOKIE['key'];
+    if ($k === '') return;
+
+    /* 老页面读登录态的名字五花八门：_key / ekey / key，GET、POST、COOKIE 都有人用。
+       这里统一补齐，避免“明明登录了却判未登录”。 */
+    foreach (array('_key', 'ekey', 'key') as $p) {
+        if (empty($_GET[$p])) $_GET[$p] = $k;
+        if (empty($_POST[$p])) $_POST[$p] = $k;
+        if (empty($_COOKIE[$p])) $_COOKIE[$p] = $k;
+        $_REQUEST[$p] = $k;
+        if (empty($GLOBALS[$p])) $GLOBALS[$p] = $k;
+    }
+    if (!headers_sent() && empty($_COOKIE['key'])) {
+        $exp = time() + 86400 * 30;
+        if (PHP_VERSION_ID >= 70300) setcookie('key', $k, array('expires' => $exp, 'path' => '/', 'samesite' => 'Lax'));
+        else setcookie('key', $k, $exp, '/');
+    }
+
+    $uid = !empty($_COOKIE['uid']) ? (string) $_COOKIE['uid'] : '';
+    if ($uid !== '') {
+        foreach (array('uid', 'user_id', 'userId', 'userID') as $p) {
+            if (empty($_GET[$p])) $_GET[$p] = $uid;
+            if (empty($_POST[$p])) $_POST[$p] = $uid;
+            $_REQUEST[$p] = $uid;
+            if (empty($GLOBALS[$p])) $GLOBALS[$p] = $uid;
+        }
+    }
+
+    /* 手机号与昵称：老页面大量从 GET/POST/COOKIE 读 phone、name */
+    $phone = !empty($_COOKIE['phone']) ? (string) $_COOKIE['phone'] : '';
+    $name  = !empty($_COOKIE['name']) ? (string) $_COOKIE['name'] : '';
+    foreach (array('phone' => $phone, 'name' => $name) as $pn => $pv) {
+        if ($pv === '') continue;
+        if (empty($_GET[$pn])) $_GET[$pn] = $pv;
+        if (empty($_POST[$pn])) $_POST[$pn] = $pv;
+        if (empty($_COOKIE[$pn])) $_COOKIE[$pn] = $pv;
+        $_REQUEST[$pn] = $pv;
+        if (empty($GLOBALS[$pn])) $GLOBALS[$pn] = $pv;
+    }
+
+    /* 少数老页面走 session 判断 */
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        $pairs = array('ekey' => $k, '_key' => $k, 'key' => $k, 'uid' => $uid, 'phone' => $phone, 'name' => $name);
+        foreach ($pairs as $sk => $sv) {
+            if ($sv !== '' && empty($_SESSION[$sk])) $_SESSION[$sk] = $sv;
+        }
+    }
+}
+jn_auth_bridge();
+
+/* ---------------- 签名与公共参数 ---------------- */
+
+function jn_pub()
+{
+    return array(
+        'platform' => '2',
+        'gkey' => '000000',
+        'app_version' => '4.4.1.8',
+        'versioncode' => '513',
+        'market_id' => 'hlx_market',
+        'device_code' => JN_DEVICE,
+        'phone_brand_type' => 'UN',
+    );
+}
+
+function jn_sign($map)
+{
+    ksort($map);
+    $s = '';
+    foreach ($map as $k => $v) $s .= $k . trim((string)$v);
+    return md5($s . JN_SALT);
+}
+
+/* 每条接口实测可用的版本；失败的版本会自动往下列降级 */
+function jn_ver($path)
+{
+    static $t = array(
+        'account/login'                 => array('4.2.6', '4.2.4'),
+        'user/signin'                   => array('4.2.4'),
+        'category/list'                 => array('4.2.3'),
+        'category/detail'               => array('2.0'),
+        'category/subscibe'             => array('2.0'),
+        'post/list'                     => array('4.1.8'),
+        'post/detail'                   => array('4.2.2'),
+        'post/detail/floor'             => array('4.2.2'),
+        'post/slide'                    => array('4.1'),
+        'post/create'                   => array('4.1.8'),
+        'post/create/list'              => array('4.1.8'),
+        'post/destroy'                  => array('4.1.8'),
+        'post/praise'                   => array('2.1'),
+        'post/praise/check'             => array('2.1'),
+        'post/favorite/create'          => array('4.1.8'),
+        'post/favorite/destroy'         => array('4.1.8'),
+        'post/favorite/list'            => array('4.1.8'),
+        'post/favorite/check'           => array('2.0'),
+        'post/favorite/group/list'      => array('4.1.8'),
+        'comment/create'                => array('4.1.8'),
+        'comment/create/list'           => array('4.1.8'),
+        'comment/destroy'               => array('4.1.8'),
+        'activity/list'                 => array('2.1'),
+        'space/list'                    => array('2.1'),
+        'user/info'                     => array('4.1.8'),
+        'user/info/update'              => array('4.2.2'),
+        'user/tag/set'                  => array('2.1'),
+        'user/exit'                     => array('2.0'),
+        'user/identify/check'           => array('4.2.2'),
+        'account/security/info'         => array('4.2.2'),
+        'message/new/list'              => array('4.1.8'),
+        'friendship/check'              => array('2.1'),
+        'friendship/follow'             => array('4.1.8'),
+        'friendship/unfollow'           => array('4.1.8'),
+        'friendship/following/list'     => array('4.1.8'),
+        'friendship/follower/list'      => array('4.1.8'),
+        'credits/transfer'              => array('4.2.4'),
+        'credits/detail'                => array('4.2.4'),
+    );
+    return isset($t[$path]) ? $t[$path] : array('4.1.8');
+}
+
+/* ---------------- 底层请求 ---------------- */
+
+function jn_curl($url, $post = null, $noVerify = false)
+{
+    $ch = curl_init();
+    curl_setopt($ch, CURLOPT_URL, $url);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 8);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 20);
+    curl_setopt($ch, CURLOPT_FOLLOWLOCATION, 1);
+    curl_setopt($ch, CURLOPT_ENCODING, '');
+    curl_setopt($ch, CURLOPT_USERAGENT, JN_UA);
+    $ca = dirname(__FILE__) . '/cert.pem';
+    if (!$noVerify && is_readable($ca)) curl_setopt($ch, CURLOPT_CAINFO, $ca);
+    if ($noVerify) {
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+    }
+    if ($post !== null) {
+        curl_setopt($ch, CURLOPT_POST, 1);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $post);
+    }
+    $raw = curl_exec($ch);
+    $err = curl_error($ch);
+    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if (($raw === false || $raw === '') && !$noVerify) {
+        /* 证书链不被信任（内嵌 PHP 缺 CA / 中间代理）时，免校验再试一次 */
+        return jn_curl($url, $post, true);
+    }
+    if ($raw === false || $raw === '') {
+        return array('status' => '-1', 'msg' => '网络错误（' . ($err !== '' ? $err : 'HTTP ' . $code) . '）');
+    }
+    $j = json_decode($raw, true);
+    if (!is_array($j)) return array('status' => '-2', 'msg' => '返回异常', 'raw' => substr($raw, 0, 200));
+    return $j;
+}
+
+
+/**
+ * 调用接口。$params 只放业务参数（公共参数与 _key 自动补）。
+ * $signKeys 传数组表示只签这些字段；传 true 表示签全部业务参数。
+ */
+function jn_api($path, $params = array(), $signKeys = false, $method = 'GET')
+{
+    $vers = jn_ver($path);
+    $last = null;
+    foreach ($vers as $v) {
+        $all = array_merge(jn_pub(), array('_key' => jn_key()), $params);
+        if ($signKeys === true) {
+            $all['sign'] = jn_sign($params + array('device_code' => $all['device_code']));
+        } elseif (is_array($signKeys)) {
+            $m = array();
+            foreach ($signKeys as $k) {
+                if (isset($all[$k])) $m[$k] = $all[$k];
+            }
+            $m['device_code'] = $all['device_code'];
+            $all['sign'] = jn_sign($m);
+        }
+        $qs = http_build_query($all);
+        $url = JN_HOST . '/' . $path . '/ANDROID/' . $v;
+        if ($method === 'POST') {
+            $r = jn_curl($url, $qs);
+        } else {
+            $r = jn_curl($url . '?' . $qs);
+        }
+        if (isset($r['status']) && $r['status'] == 1) return $r;
+        $last = $r;
+        $msg = isset($r['msg']) ? $r['msg'] : '';
+        if (strpos($msg, '版本') === false && strpos($msg, '接口') === false) break;
+    }
+    return $last === null ? array('status' => '-3', 'msg' => '无响应') : $last;
+}
+
+
+function jn_uuid()
+{
+    $d = openssl_random_pseudo_bytes(16);
+    $d[6] = chr(ord($d[6]) & 0x0f | 0x40);
+    $d[8] = chr(ord($d[8]) & 0x3f | 0x80);
+    return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($d), 4));
+}
+
+/**
+ * 带签名的请求：每次调用都用一个新的 device_code（官方按设备绑定，固定值会被判为异常）
+ * $signMap 只放参与签名的字段
+ */
+function jn_signed_request($path, array $params, array $signMap, array $vers, $method = 'GET', $signDevice = true)
+{
+    $dev = '[d]' . jn_uuid();
+    $p = jn_pub();
+    $p['device_code'] = $dev;
+    $p['_key'] = jn_key();
+    foreach ($params as $k => $v) $p[$k] = $v;
+
+    $sm = $signDevice ? array('device_code' => $dev) : array();
+    foreach ($signMap as $k) {
+        if (isset($p[$k])) $sm[$k] = $p[$k];
+    }
+    $p['sign'] = jn_sign($sm);
+
+    $qs = http_build_query($p);
+    $last = null;
+    foreach ($vers as $v) {
+        $url = JN_HOST . '/' . $path . '/ANDROID/' . $v;
+        $r = ($method === 'POST') ? jn_curl($url, $qs) : jn_curl($url . '?' . $qs);
+        if (isset($r['status']) && $r['status'] == 1) return $r;
+        $last = $r;
+    }
+    return $last;
+}
+
+/* 通用取文本（替换云端版老页面里的 file_get_contents，带证书与免校验兜底） */
+function jn_fetch($url, $post = null, $noVerify = false)
+{
+    /* 一批老页面把 cookie 里的 key 当“明文密码”重新登录（md5(key) 当 password 传）。
+       这里的 key 其实是登录令牌，登录必然失败，页面就会判成“未登录”。
+       识别到这种情况时直接用当前登录态应答，让这些页面能正常往下走。 */
+    if (strpos($url, '/account/login') !== false) {
+        $curKey = jn_key();
+        if ($curKey !== '') {
+            $q = array();
+            $qs = parse_url($url, PHP_URL_QUERY);
+            if (is_string($qs)) parse_str($qs, $q);
+            $pw = isset($q['password']) ? (string)$q['password'] : '';
+            /* 老页面两种写法都有：md5(key) 当密码，或直接把 key 当密码 */
+            if ($pw !== '' && (strtolower($pw) === md5($curKey) || $pw === $curKey)) {
+                return json_encode(array(
+                    'status' => 1, 'msg' => '', '_key' => $curKey,
+                    'user' => array('userID' => jn_uid(), 'nick' => jn_name()),
+                ));
+            }
+        }
+    }
+    $ch = curl_init();
+    curl_setopt($ch, CURLOPT_URL, $url);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 8);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 20);
+    curl_setopt($ch, CURLOPT_FOLLOWLOCATION, 1);
+    curl_setopt($ch, CURLOPT_ENCODING, '');
+    curl_setopt($ch, CURLOPT_USERAGENT, JN_UA);
+    $ca = __DIR__ . '/cert.pem';
+    if (!$noVerify && is_readable($ca)) curl_setopt($ch, CURLOPT_CAINFO, $ca);
+    if ($noVerify) {
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+    }
+    if ($post !== null) {
+        curl_setopt($ch, CURLOPT_POST, 1);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, is_array($post) ? http_build_query($post) : $post);
+    }
+    $raw = curl_exec($ch);
+    curl_close($ch);
+    if (($raw === false || $raw === '') && !$noVerify) return jn_fetch($url, $post, true);
+    return $raw === false ? '' : $raw;
+}
+
+function jn_user_fields($r)
+{
+    $o = array('uid' => '', 'nick' => '', 'level' => '', 'credits' => 0, 'integral' => 0,
+               'experience' => 0, 'avatar' => '', 'isSign' => 0);
+    if (!is_array($r)) return $o;
+    $src = (isset($r['user']) && is_array($r['user'])) ? array_merge($r, $r['user']) : $r;
+    $map = array('uid' => 'userID', 'nick' => 'nick', 'level' => 'level', 'credits' => 'credits',
+                 'integral' => 'integral', 'experience' => 'experience', 'avatar' => 'avatar', 'isSign' => 'isSign');
+    foreach ($map as $k => $sk) {
+        if (isset($src[$sk]) && $src[$sk] !== '' && $src[$sk] !== null) $o[$k] = $src[$sk];
+    }
+    if ($o['uid'] === '' && isset($src['user_id'])) $o['uid'] = $src['user_id'];
+    return $o;
+}
+
+/* ---------------- 签到状态（本地记录，接口没有可靠字段时兜底） ---------------- */
+
+function jn_sign_file()
+{
+    return jn_content_dir() . '/sign.json';
+}
+
+function jn_sign_state($uid)
+{
+    $def = array('date' => '', 'cats' => array());
+    $f = jn_sign_file();
+    if (!is_file($f)) return $def;
+    $j = json_decode((string)@file_get_contents($f), true);
+    if (!is_array($j) || !isset($j[(string)$uid]) || !is_array($j[(string)$uid])) return $def;
+    $one = $j[(string)$uid];
+    return array(
+        'date' => isset($one['date']) ? (string)$one['date'] : '',
+        'cats' => (isset($one['cats']) && is_array($one['cats'])) ? $one['cats'] : array(),
+    );
+}
+
+function jn_sign_mark($uid, $cid = 0)
+{
+    if ((string)$uid === '') return false;
+    $f = jn_sign_file();
+    $j = array();
+    if (is_file($f)) {
+        $t = json_decode((string)@file_get_contents($f), true);
+        if (is_array($t)) $j = $t;
+    }
+    $k = (string)$uid;
+    $cats = (isset($j[$k]['cats']) && is_array($j[$k]['cats'])) ? $j[$k]['cats'] : array();
+    $cid = (int)$cid;
+    if ($cid > 0 && !in_array($cid, $cats)) $cats[] = $cid;
+    $j[$k] = array('date' => date('Y-m-d'), 'cats' => $cats);
+    @file_put_contents($f, json_encode($j, JSON_UNESCAPED_UNICODE));
+    @chmod($f, 0600);
+    /* APK 内 assets 可能只读，再用 cookie 记一份，换页也能读到 */
+    if (!headers_sent()) {
+        $exp = time() + 86400 * 30;
+        if (PHP_VERSION_ID >= 70300) setcookie('jn_sign', date('Y-m-d'), array('expires' => $exp, 'path' => '/', 'samesite' => 'Lax'));
+        else setcookie('jn_sign', date('Y-m-d'), $exp, '/');
+        $_COOKIE['jn_sign'] = date('Y-m-d');
+    }
+    return true;
+}
+
+function jn_signed_today($uid)
+{
+    if (isset($_COOKIE['jn_sign']) && $_COOKIE['jn_sign'] === date('Y-m-d')) return true;
+    $s = jn_sign_state($uid);
+    return $s['date'] === date('Y-m-d');
+}
+
+/* ---------------- 登录态 ---------------- */
+
+function jn_key()
+{
+    if (!empty($_COOKIE['ekey'])) return $_COOKIE['ekey'];
+    if (!empty($_COOKIE['_key'])) return $_COOKIE['_key'];
+    if (!empty($_SESSION['ekey'])) return $_SESSION['ekey'];
+    return '';
+}
+
+function jn_uid()
+{
+    if (!empty($_COOKIE['uid'])) return $_COOKIE['uid'];
+    if (!empty($_SESSION['uid'])) return $_SESSION['uid'];
+    return '';
+}
+
+function jn_name()
+{
+    if (!empty($_COOKIE['name'])) return $_COOKIE['name'];
+    if (!empty($_SESSION['name'])) return $_SESSION['name'];
+    return '';
+}
+
+function jn_logged()
+{
+    return jn_key() !== '';
+}
+
+function jn_set_user($key, $uid, $name)
+{
+    $exp = time() + 86400 * 30;
+    foreach (array('ekey' => $key, '_key' => $key, 'uid' => $uid, 'name' => $name) as $k => $v) {
+        if (PHP_VERSION_ID >= 70300) {
+            setcookie($k, $v, array('expires' => $exp, 'path' => '/', 'httponly' => false, 'samesite' => 'Lax'));
+        } else {
+            setcookie($k, $v, $exp, '/');
+        }
+    }
+    $_COOKIE['ekey'] = $key;
+    $_COOKIE['_key'] = $key;
+    $_COOKIE['uid'] = $uid;
+    $_COOKIE['name'] = $name;
+}
+
+function jn_logout()
+{
+    foreach (array('ekey', '_key', 'uid', 'name') as $k) {
+        setcookie($k, '', time() - 3600, '/');
+        unset($_COOKIE[$k]);
+    }
+}
+
+/* 手机号 + 密码登录（login_type=2，password 传 md5） */
+function jn_login($account, $password)
+{
+    $r = jn_signed_request(
+        'account/login',
+        array('account' => $account, 'login_type' => '2', 'password' => md5($password), 'voice_code' => ''),
+        array('account', 'password', 'voice_code'),
+        array('4.2.6', '4.2.4')
+    );
+    if (isset($r['status']) && $r['status'] == 1 && !empty($r['_key'])) {
+        $f = jn_user_fields($r);
+        jn_set_user($r['_key'], (string)$f['uid'], $f['nick'] !== '' ? $f['nick'] : $account);
+        $exp = time() + 86400 * 30;
+        foreach (array('key' => $r['_key'], 'phone' => $account) as $ck => $cv) {
+            if (PHP_VERSION_ID >= 70300) setcookie($ck, $cv, array('expires' => $exp, 'path' => '/', 'samesite' => 'Lax'));
+            else setcookie($ck, $cv, $exp, '/');
+            $_COOKIE[$ck] = $cv;
+        }
+        return $r;
+    }
+    return $r === null ? array('status' => '-3', 'msg' => '无响应') : $r;
+}
+
+/* 签到（单板块）：time 必须是毫秒，签名只覆盖 cat_id + time */
+function jn_signin($catId = 0)
+{
+    $t = (int)(microtime(true) * 1000);
+    return jn_signed_request(
+        'user/signin',
+        array('cat_id' => $catId, 'time' => $t),
+        array('cat_id', 'time'),
+        array('4.2.4'),
+        'POST',
+        false
+    );
+}
+
+/* 签到（全部板块：接口列表 ∪ 内置表） */
+function jn_signin_all($cats = null)
+{
+    if ($cats === null) $cats = jn_cats_all();
+    $ok = 0; $fail = 0; $log = array();
+    foreach ($cats as $cid => $cname) {
+        $r = jn_signin($cid);
+        $msg = isset($r['msg']) ? $r['msg'] : '';
+        if (isset($r['status']) && $r['status'] == 1) {
+            $ok++; $log[] = array($cid, $cname, 1, '成功');
+        } elseif (strpos($msg, '已签到') !== false || strpos($msg, '已经签到') !== false) {
+            $ok++; $log[] = array($cid, $cname, 1, '已签过');
+        } else {
+            $fail++; $log[] = array($cid, $cname, 0, $msg);
+        }
+    }
+    return array('ok' => $ok, 'fail' => $fail, 'log' => $log);
+}
+
+/* 全部板块：接口 + 内置兜底表（接口挂掉也不影响签到） */
+function jn_cats_all()
+{
+    static $cache = null;
+    if ($cache !== null) return $cache;
+    $cats = array();
+    $r = jn_api('category/list');
+    if (isset($r['status']) && $r['status'] == 1 && !empty($r['categories'])) {
+        foreach ($r['categories'] as $c) {
+            if (!empty($c['categoryID'])) $cats[$c['categoryID']] = $c['title'];
+        }
+    }
+    foreach (jn_fallback_cats() as $cid => $name) {
+        if (!isset($cats[$cid])) $cats[$cid] = $name;
+    }
+    /* 活动类板块不是可签到板块，统一在这里剔除，各页面计数口径一致 */
+    foreach ($cats as $cid => $name) {
+        $t = trim((string)$name);
+        if (preg_match('/^(3楼|三楼)?活动$/u', $t) || intval($cid) === 94 || intval($cid) === 33) unset($cats[$cid]);
+    }
+    $cache = $cats;
+    return $cats;
+}
+
+function jn_fallback_cats()
+{
+    return array(
+        1 => '3楼公告版', 2 => '泳池', 3 => '自拍', 4 => '游戏', 6 => '意见反馈',
+        16 => '玩机广场', 22 => '英雄联盟', 29 => '次元阁', 33 => '3楼活动',
+        43 => '实用软件', 44 => '玩机教程', 45 => '原创技术', 57 => '头像签名',
+        58 => '恶搞', 63 => '我的世界', 70 => '福利活动', 71 => '王者荣耀',
+        76 => '娱乐天地', 81 => '手机美化', 82 => '3楼学院', 92 => '模型玩具',
+        96 => '技术分享', 98 => '制图工坊', 108 => '新游推荐',
+        111 => 'Steam', 115 => '金铲铲之战', 119 => '爱国爱党', 125 => '妙易堂',
+        126 => '三角洲行动', 127 => '夏日炎炎', 128 => 'AI星球', 129 => '洛克王国：世界',
+        130 => '影之刃零',
+    );
+}
+
+/* ---------------- 统一 UI 注入 ---------------- */
+
+function jn_bar_html()
+{
+    $cur = basename(isset($_SERVER['SCRIPT_NAME']) ? $_SERVER['SCRIPT_NAME'] : '');
+    $wrap = 'position:fixed;left:0;right:0;top:0;z-index:99999;height:54px;'
+          . 'background:rgba(12,16,21,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);'
+          . 'border-bottom:1px solid #1e2733;display:flex;align-items:center;gap:9px;'
+          . 'padding:0 10px;overflow:hidden;';
+    $brand = '<a href="./tool.php" style="flex:0 0 auto;display:flex;align-items:center;gap:6px;'
+           . 'color:#e7edf5;text-decoration:none;font-size:14.5px;font-weight:700;letter-spacing:.3px">'
+           . '<span style="width:9px;height:9px;border-radius:50%;background:linear-gradient(140deg,#3f8cff,#20c7a8);'
+           . 'box-shadow:0 0 10px rgba(63,140,255,.8);display:inline-block"></span>小Jn</a>';
+    $nav = 'flex:1 1 auto;display:flex;align-items:center;gap:6px;overflow-x:auto;overflow-y:hidden;'
+         . '-webkit-overflow-scrolling:touch;white-space:nowrap;height:100%;scrollbar-width:none';
+    $btn = 'flex:0 0 auto;white-space:nowrap;padding:6px 11px;border-radius:20px;'
+         . 'color:#a7b4c4;text-decoration:none;font-size:12.5px;font-weight:500;line-height:1.2;';
+    $on  = 'flex:0 0 auto;white-space:nowrap;padding:6px 11px;border-radius:20px;'
+         . 'color:#fff;text-decoration:none;font-size:12.5px;font-weight:600;line-height:1.2;'
+         . 'background:linear-gradient(180deg,#3d84ea,#2b63bd);';
+    /* 顶栏只放“面板”，其余功能都在面板卡片里，避免重复入口 */
+    $items = array(
+        array('tool.php', '面板'),
+    );
+    $bar = '<div id="jn-bar" style="' . $wrap . '">' . $brand . '<div style="' . $nav . '">';
+    foreach ($items as $it) {
+        $bar .= '<a href="./' . $it[0] . '" style="' . ($cur === $it[0] ? $on : $btn) . '">' . $it[1] . '</a>';
+    }
+    $bar .= '</div>';
+    if (jn_logged()) {
+        $n = htmlspecialchars(jn_name() !== '' ? jn_name() : '我的', ENT_QUOTES, 'UTF-8');
+        $u = urlencode(jn_uid());
+        $short = mb_strlen($n, 'UTF-8') > 6 ? mb_substr($n, 0, 6, 'UTF-8') : $n;
+        $bar .= '<a href="./user.php?uid=' . $u . '" style="flex:0 0 auto;display:flex;align-items:center;gap:5px;'
+              . 'padding:4px 10px 4px 5px;border-radius:20px;background:#1c2a3b;border:1px solid #2a3f57;'
+              . 'color:#cfe2ff;text-decoration:none;font-size:12.5px;max-width:106px">'
+              . '<span style="width:21px;height:21px;border-radius:50%;flex:0 0 auto;display:flex;align-items:center;'
+              . 'justify-content:center;background:linear-gradient(150deg,#2f6fd0,#1b3f70);font-size:10.5px;font-weight:700">'
+              . mb_substr($short, 0, 1, 'UTF-8') . '</span>'
+              . '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' . $short . '</span></a>';
+        $bar .= '<a href="./login.php?logout=1" onclick="return confirm(\'确定退出当前账号？退出后需要重新登录。\')" '
+              . 'style="flex:0 0 auto;padding:6px 10px;border-radius:20px;background:#3a1f21;border:1px solid #57302f;'
+              . 'color:#ffb3b3;text-decoration:none;font-size:12.5px">退出</a>';
+    } else {
+        $bar .= '<a href="./login.php" style="flex:0 0 auto;padding:6px 13px;border-radius:20px;'
+              . 'background:linear-gradient(180deg,#4b93ff,#2a6fd6);color:#fff;text-decoration:none;font-size:12.5px;font-weight:650">登录</a>';
+    }
+    $bar .= '</div><div style="height:54px"></div>';
+    $bar .= jn_nav_tip_html();
+    return $bar;
+}
+
+/* ---------------- 账号池（批量登录 / 多账号管理） ---------------- */
+
+function jn_acc_file()
+{
+    $dir = __DIR__ . '/data';
+    if (!is_dir($dir)) @mkdir($dir, 0775, true);
+    return $dir . '/acc.php';
+}
+
+function jn_acc_crypt($s, $dec = false)
+{
+    $key = substr(JN_SALT, 0, 16);
+    if (function_exists('openssl_encrypt')) {
+        if ($dec) {
+            $r = @openssl_decrypt(base64_decode($s), 'AES-128-ECB', $key, OPENSSL_RAW_DATA);
+            return $r === false ? '' : $r;
+        }
+        return base64_encode(openssl_encrypt($s, 'AES-128-ECB', $key, OPENSSL_RAW_DATA));
+    }
+    return $dec ? base64_decode($s) : base64_encode($s);
+}
+
+function jn_acc_all()
+{
+    $f = jn_acc_file();
+    if (!is_readable($f)) return array();
+    $raw = file_get_contents($f);
+    $p = strpos($raw, "\n");
+    $j = json_decode($p === false ? '' : substr($raw, $p + 1), true);
+    return is_array($j) ? $j : array();
+}
+
+function jn_acc_write(array $list)
+{
+    return @file_put_contents(jn_acc_file(), "<?php exit; ?>\n" . json_encode($list, JSON_UNESCAPED_UNICODE)) !== false;
+}
+
+function jn_acc_save($account, $password, $info = array())
+{
+    $list = jn_acc_all();
+    $hit = -1;
+    foreach ($list as $i => $it) if ($it['account'] === $account) { $hit = $i; break; }
+    $row = array(
+        'account' => $account,
+        'pwd'     => jn_acc_crypt($password),
+        'uid'     => isset($info['uid']) ? (string)$info['uid'] : '',
+        'nick'    => isset($info['nick']) ? $info['nick'] : '',
+        'level'   => isset($info['level']) ? $info['level'] : '',
+        'ts'      => time(),
+    );
+    if ($hit >= 0) $list[$hit] = $row; else $list[] = $row;
+    jn_acc_write($list);
+    return $row;
+}
+
+function jn_acc_del($account)
+{
+    $out = array();
+    foreach (jn_acc_all() as $it) if ($it['account'] !== $account) $out[] = $it;
+    return jn_acc_write($out);
+}
+
+function jn_acc_switch($account)
+{
+    foreach (jn_acc_all() as $it) {
+        if ($it['account'] !== $account) continue;
+        $pwd = jn_acc_crypt($it['pwd'], true);
+        if ($pwd === '') return array('status' => '-1', 'msg' => '本地密码解密失败');
+        $r = jn_login($account, $pwd);
+        if (isset($r['status']) && $r['status'] == 1) {
+            $f = jn_user_fields($r);
+            jn_acc_save($account, $pwd, array('uid' => $f['uid'], 'nick' => $f['nick'] !== '' ? $f['nick'] : $account, 'level' => $f['level']));
+            return $r;
+        }
+        return $r;
+    }
+    return array('status' => '-1', 'msg' => '账号不存在');
+}
+
+/* 给页面自动补 顶部条 + 移动端 viewport */
+/* ---------------- 顶栏横向滑动：首次引导 ---------------- */
+function jn_nav_tip_html()
+{
+    return <<<'HTML'
+<style>
+#jn-tip{position:fixed;inset:0;z-index:100000;background:rgba(5,8,12,.80);display:flex;align-items:center;justify-content:center;padding:0 18px}
+#jn-tip .bx{width:min(336px,88vw);background:#101822;border:1px solid #26333f;border-radius:18px;padding:16px 16px 13px;box-shadow:0 20px 44px rgba(0,0,0,.55)}
+#jn-tip .hd{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:#eaf1f9}
+#jn-tip .tx{font-size:13px;line-height:1.65;color:#9fb0c4;margin-top:7px}
+#jn-tip .tx b{color:#cfe2ff;font-weight:600}
+#jn-tip .bt{margin-top:13px;width:100%;height:40px;border:0;border-radius:11px;background:linear-gradient(180deg,#3d84ea,#2b63bd);color:#fff;font-size:14px;font-weight:650;font-family:inherit}
+#jn-tip .ft{font-size:11.5px;color:#75818f;margin-top:8px;text-align:center}
+#jn-tip-dot{position:fixed;left:50%;top:60px;width:30px;height:30px;margin-left:-15px;border-radius:50%;background:rgba(63,140,255,.22);border:1px solid rgba(63,140,255,.85);box-shadow:0 0 18px rgba(63,140,255,.55);z-index:100002;animation:jnSwipe 2.2s ease-in-out infinite;pointer-events:none}
+#jn-tip-dot:after{content:"";position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:#8fbeff}
+@keyframes jnSwipe{0%{transform:translateX(-46px);opacity:.35}25%{opacity:1}50%{transform:translateX(46px);opacity:1}75%{opacity:1}100%{transform:translateX(-46px);opacity:.35}}
+</style>
+<div id="jn-tip">
+  <div id="jn-tip-dot"></div>
+  <div class="bx">
+    <div class="hd"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8fbeff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16"/><path d="M7.5 8.5L4 12l3.5 3.5"/><path d="M16.5 8.5L20 12l-3.5 3.5"/></svg>顶栏可以左右滑</div>
+    <div class="tx">面板 · 社区 · 签到 · 账号 · 消息 · 收藏 都挤在这一排里，<b>手指左右滑</b>就能看到后面的。</div>
+    <div class="tx" style="margin-top:6px">滑到最右边是 <b>头像</b> 和 <b>退出</b>。</div>
+    <button class="bt" onclick="jnTipClose()">知道了</button>
+    <div class="ft">只提示这一次</div>
+  </div>
+</div>
+<script>
+(function(){
+  var K='jn_nav_tip_v1', tip=document.getElementById('jn-tip');
+  function close(){ try{ localStorage.setItem(K,'1'); }catch(e){} if(tip) tip.style.display='none'; }
+  window.jnTipClose=close;
+  try{ if(localStorage.getItem(K)==='1'){ if(tip) tip.style.display='none'; return; } }catch(e){}
+  var bar=document.getElementById('jn-bar');
+  var nav=bar?bar.children[1]:null;
+  if(!nav || (nav.scrollWidth-nav.clientWidth)<12){ close(); return; }
+  tip.addEventListener('click',function(e){ if(e.target===tip) close(); });
+  function loop(n){
+    if(!tip || tip.style.display==='none') return;
+    nav.scrollTo({left:nav.scrollWidth,behavior:'smooth'});
+    setTimeout(function(){
+      if(!tip || tip.style.display==='none') return;
+      nav.scrollTo({left:0,behavior:'smooth'});
+      if(n>1) setTimeout(function(){ loop(n-1); }, 1000);
+    }, 1000);
+  }
+  setTimeout(function(){ loop(2); }, 500);
+})();
+</script>
+HTML;
+}
+
+function jn_shim()
+{
+    return <<<'HTML'
+<script>
+/* 老页面通用垫片（只针对模板里那几个已知的空引用 id）：模板里
+   getElementById('switch-theme'/'example-4').addEventListener 常在元素还没插入 DOM 时执行，
+   直接抛 TypeError 会打断后续脚本。这里返回占位元素并记录监听，DOM 就绪后转绑到真实元素。 */
+(function(){
+  if (window.__JNSHIM) return; window.__JNSHIM = 1;
+  var ids = {'switch-theme':1, 'example-4':1, 'indeterminate-demo2':1}, phs = {};
+  var _g = document.getElementById.bind(document);
+  function ph(){
+    var d = document.createElement('div'); d.__ev = [];
+    d.addEventListener = function(t, cb, o){ d.__ev.push([t, cb, o]); };
+    return d;
+  }
+  document.getElementById = function(id){
+    var el = _g(id);
+    if (el) return el;
+    if (!ids[id]) return null;
+    return (phs[id] = phs[id] || ph());
+  };
+  function flush(){
+    Object.keys(phs).forEach(function(id){
+      var real = _g(id), box = phs[id];
+      if (!real || !box.__ev || !box.__ev.length) return;
+      box.__ev.forEach(function(a){ try { real.addEventListener(a[0], a[1], a[2]); } catch(e){} });
+      box.__ev.length = 0;
+    });
+  }
+  document.addEventListener('DOMContentLoaded', flush);
+  window.addEventListener('load', flush);
+})();
+</script>
+HTML;
+}
+
+function jn_img_fallback()
+{
+    return <<<'HTML'
+<style>.jn-imgfail{opacity:0!important;pointer-events:none}</style>
+<script>
+(function(){
+ function mark(t){if(t&&t.tagName==='IMG'&&t.complete&&t.naturalWidth===0){t.classList.add('jn-imgfail');t.setAttribute('data-jnbad','1');}}
+ document.addEventListener('error',function(e){if(e.target&&e.target.tagName==='IMG'){e.target.classList.add('jn-imgfail');e.target.setAttribute('data-jnbad','1');}},true);
+ document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('img').forEach(mark);});
+ window.addEventListener('load',function(){document.querySelectorAll('img').forEach(mark);});
+})();
+</script>
+HTML;
+}
+
+function jn_inject_ui($html)
+{
+    if (stripos($html, '__JNSHIM') === false) {
+        if (preg_match('/<head[^>]*>/i', $html)) $html = preg_replace('/<head[^>]*>/i', '$0' . jn_shim(), $html, 1);
+        else $html = jn_shim() . $html;
+    }
+    if (stripos($html, 'id="jn-bar"') !== false) {
+        if (stripos($html, 'jn-imgfail') === false) {
+            if (preg_match('/<head[^>]*>/i', $html)) return preg_replace('/<head[^>]*>/i', '$0' . jn_img_fallback(), $html, 1);
+            if (stripos($html, '</body>') !== false) return preg_replace('/<\/body>/i', jn_img_fallback() . '</body>', $html, 1);
+        }
+        return $html;
+    }
+    if (stripos($html, '<html') === false) return $html; /* 纯片段不处理 */
+    if (stripos($html, 'name="viewport"') === false && stripos($html, '<head') !== false) {
+        $html = preg_replace('/<head([^>]*)>/i', '<head$1><meta name="viewport" content="width=device-width,initial-scale=1">', $html, 1);
+    }
+    if (stripos($html, '</body>') !== false) {
+        if (preg_match('/<head[^>]*>/i', $html)) return preg_replace('/<head[^>]*>/i', '$0' . jn_img_fallback(), preg_replace('/<\/body>/i', jn_bar_html() . '</body>', $html, 1), 1);
+        return preg_replace('/<\/body>/i', jn_img_fallback() . jn_bar_html() . '</body>', $html, 1);
+    }
+    return $html . jn_bar_html();
+}
+
+
+/* ================= 文案生成：本地语料 / 公共接口 / 自定义 AI ================= */
+
+function jn_content_dir()
+{
+    $d = __DIR__ . '/data';
+    if (!is_dir($d)) @mkdir($d, 0755, true);
+    return $d;
+}
+
+function jn_ai_conf()
+{
+    $def = array('base' => '', 'key' => '', 'model' => '', 'style' => '日常');
+    $f = jn_content_dir() . '/ai.json';
+    if (!is_file($f)) return $def;
+    $j = json_decode((string)@file_get_contents($f), true);
+    return is_array($j) ? array_merge($def, $j) : $def;
+}
+
+function jn_ai_save($base, $key, $model, $style)
+{
+    $f = jn_content_dir() . '/ai.json';
+    $data = array(
+        'base'  => trim((string)$base),
+        'key'   => trim((string)$key),
+        'model' => trim((string)$model),
+        'style' => trim((string)$style),
+    );
+    if ($data['style'] === '') $data['style'] = '日常';
+    $ok = @file_put_contents($f, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
+    if ($ok !== false) @chmod($f, 0600);
+    return $ok !== false;
+}
+
+/* 走 OpenAI 兼容接口（/v1/chat/completions），DeepSeek、通义、Kimi、硅基流动、one-api 都行 */
+function jn_ai_chat($sys, $user, $maxTokens = 800, $temp = 0.95)
+{
+    $c = jn_ai_conf();
+    if ($c['base'] === '' || $c['key'] === '') return array('ok' => false, 'err' => '还没填接口地址或 Key');
+    $base = rtrim($c['base'], '/');
+    if (!preg_match('#/chat/completions$#', $base)) $base .= '/chat/completions';
+    $model = $c['model'] !== '' ? $c['model'] : 'gpt-4o-mini';
+    $body = json_encode(array(
+        'model'       => $model,
+        'messages'    => array(
+            array('role' => 'system', 'content' => (string)$sys),
+            array('role' => 'user', 'content' => (string)$user),
+        ),
+        'temperature' => (float)$temp,
+        'max_tokens'  => (int)$maxTokens,
+    ), JSON_UNESCAPED_UNICODE);
+    $ch = curl_init($base);
+    curl_setopt_array($ch, array(
+        CURLOPT_RETURNTRANSFER => 1,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT        => 50,
+        CURLOPT_POST           => 1,
+        CURLOPT_POSTFIELDS     => $body,
+        CURLOPT_HTTPHEADER     => array('Content-Type: application/json', 'Authorization: Bearer ' . $c['key']),
+        CURLOPT_SSL_VERIFYPEER => 0,
+        CURLOPT_SSL_VERIFYHOST => 0,
+    ));
+    $res = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err = curl_error($ch);
+    curl_close($ch);
+    if ($res === false || $res === '') {
+        return array('ok' => false, 'err' => '请求失败：' . ($err !== '' ? $err : ('HTTP ' . $code)));
+    }
+    $j = json_decode($res, true);
+    if (isset($j['choices'][0]['message']['content']) && trim((string)$j['choices'][0]['message']['content']) !== '') {
+        return array('ok' => true, 'text' => trim((string)$j['choices'][0]['message']['content']));
+    }
+    $msg = '';
+    if (isset($j['error']['message'])) $msg = (string)$j['error']['message'];
+    elseif (isset($j['message']) && is_string($j['message'])) $msg = $j['message'];
+    return array('ok' => false, 'err' => 'HTTP ' . $code . ($msg !== '' ? ' · ' . mb_substr($msg, 0, 130, 'UTF-8') : ' · 返回里没有 content'));
+}
+
+/* 本地语料：口语、短句、有具体生活细节，离线也能用 */
+function jn_lines_local()
+{
+    return array(
+        '今天下班路上看见一只橘猫趴在电动车上睡觉，我站那儿看了两分钟，有点羡慕它',
+        '楼下那家面馆悄悄涨了两块，老板说是房租涨了，我默默把加蛋取消了',
+        '凌晨两点还在刷手机，明早八点有课，我真是个天才',
+        '打了一晚上排位，掉了三颗星，现在很想把游戏删了，但我估计明天还会下回来',
+        '整理相册翻到三年前的照片，那时候还瘦十斤，现在是回不去了',
+        '早上闹钟响了五次，最后一次我关掉它的时候已经八点四十了',
+        '地铁上有人在背书，声音很小但很认真，我突然觉得自己也该努力一下',
+        '新买的水杯第一次摔，杯盖裂了一条缝，用胶带缠上还能用',
+        '室友半夜煮泡面，香味飘过来，我忍着没下床，最后还是爬起来了',
+        '今天下雨没带伞，走到楼下便利店买伞，发现伞比午饭还贵',
+        '把手机掉进沙发缝里摸了半天，最后发现它在枕头下面',
+        '这个月流量又超了，运营商发了三条提醒，我都当没看见',
+        '好久没运动了，做了十个俯卧撑，第二天胳膊酸得抬不起来',
+        '食堂的糖醋里脊看着像红烧的，吃着像甜的，我不好评价',
+        '昨天买的水果今天就不新鲜了，扔的时候心疼了三秒',
+        '我妈打电话问我吃饭没有，我说吃了，其实刚啃了两口面包',
+        '公交车等了二十分钟，刚上车就来了一辆空车追在后面',
+        '电脑风扇声音越来越大，清灰之后安静了，人也精神了',
+        '在宿舍楼下看到一只小狗在追自己的尾巴，看了半分钟才想起要迟到',
+        '今天穿了新鞋，走了八千步，脚后跟磨破了',
+        '把用旧的笔记本翻出来想再战两年，开机花了五分钟，我放弃了',
+        '晚上散步看到广场上一群人在跳操，我站后面跟了两下就撤了',
+        '外卖点了个麻辣烫，结果送来的时候汤洒了半盒，我凑合吃了',
+        '周末睡到十一点，醒来第一件事是算还剩多久要上班',
+        '朋友说要去健身房，我陪他在门口拍了张照就回来了',
+        '今天喝水喝少了，下午头疼，才发现自己一天只喝了一杯',
+        '楼下广场突然放起了老歌，站在窗边听完一整首才回去',
+        '充了一晚上电的手机，出门十分钟就剩八十，电池不太行了',
+        '电脑桌太乱，收拾了半小时，最后只是把东西堆到了另一边',
+        '看到别人晒的旅行照片，我打开地图算了算下个月的假期',
+        '早上出门忘了带钥匙，蹲在门口等室友回来，顺便背了会儿单词',
+        '今天状态一般，什么事都做了但什么都没做好，就这样吧',
+        '超市的打折鸡蛋被抢光了，我买了盒原价的，心里有点不服',
+        '楼道灯坏了三天，晚上回家摸黑上楼，差点踩空',
+        '给耳机换了新耳塞，音质好像变好了，也可能是我心理作用',
+        '下雨天洗的衣服三天没干，最后拿吹风机吹了二十分钟',
+        '注册了个新账号，昵称想了十分钟，最后还是用了老名字',
+        '今早在电梯里跟邻居点了下头，我俩都没说话，但感觉挺礼貌',
+        '看剧看到一半睡着了，醒来发现已经播到了下一集',
+        '冰箱里剩了半盒牛奶，看日期还有两天，今晚得喝完',
+        '把电脑桌面换成了新壁纸，心情好了大概半小时',
+        '昨天忘了给绿萝浇水，今天叶子有点蔫，赶紧补上了',
+        '到公司发现工位被占了，原来是我走错了楼层',
+        '午休趴在桌上睡了二十分钟，醒来手麻了，但精神好了点',
+        '在便利店纠结了三分钟买哪个面包，最后两个都拿了',
+        '今天天气不错，风有点凉，正好适合把被子晒一晒',
+        '刷到一条旧新闻，评论区比新闻本身好看',
+        '把存了很久的文件夹整理了一遍，删掉了三个 G 的重复照片',
+        '晚上想吃点热的，煮了碗挂面，加了两个蛋，很满足',
+        '手机屏幕摔出一道细纹，不影响用，但每次看到都别扭',
+        '楼下修路的机器从早响到晚，我已经习惯在噪音里工作了',
+        '想换个发型，坐在理发店门口犹豫了五分钟，最后走回家了',
+        '妈发来一张家里的照片，阳台上的花开了一整排',
+        '今天试着早睡，躺下刷了四十分钟手机才睡着',
+        '把旧耳机线缠成一团，解开花了十分钟，很有成就感',
+        '骑车路过学校门口，看到穿校服的学生，想起自己那会儿也这样',
+        '买的书到了，塑封还没拆，先放在桌上当装饰',
+        '同事请喝奶茶，我选了少糖，喝起来有点淡，但还是喝完了',
+        '窗外有人在练琴，弹错了好几次同一段，我居然听完了',
+        '今天想认真吃顿早饭，煎了个蛋，糊了一半',
+    );
+}
+
+/* 公共免费接口兜底（一言 / 日常一句） */
+function jn_remote_line()
+{
+    $urls = array(
+        'https://v1.hitokoto.cn/?c=k&encode=json',
+        'https://v1.hitokoto.cn/?c=d&encode=json',
+        'https://uapis.cn/api/v1/saying',
+    );
+    foreach ($urls as $u) {
+        $r = jn_fetch($u, null, true);
+        if (!is_string($r) || $r === '') continue;
+        $j = json_decode($r, true);
+        if (isset($j['hitokoto']) && trim((string)$j['hitokoto']) !== '') return trim((string)$j['hitokoto']);
+        if (isset($j['text']) && trim((string)$j['text']) !== '') return trim((string)$j['text']);
+    }
+    return '';
+}
+
+/* 生成 $n 条：先自定义 AI，再本地语料，最后公共接口 */
+function jn_gen_lines($n, $style)
+{
+    $n = max(1, min(20, (int)$n));
+    $style = trim((string)$style);
+    if ($style === '') $style = '日常';
+    $out = array();
+    $c = jn_ai_conf();
+    $ai_err = '';
+    if ($c['base'] !== '' && $c['key'] !== '') {
+        $sys = '你在帮一个游戏社区（葫芦侠）的用户写水帖内容。要求：像普通年轻人随手发的帖子，口语、短句、有具体生活细节；不用“家人们”“宝子”这类营销腔，不堆 emoji，不写标题党；每条 30-80 字；只输出正文，每条一行，不要编号、不要引号。';
+        $user = '风格：' . $style . '。写 ' . $n . ' 条，主题偏日常、游戏、校园、吃饭、通勤、熬夜、宿舍。';
+        $r = jn_ai_chat($sys, $user, 200 + $n * 70);
+        if ($r['ok']) {
+            foreach (preg_split('/\r?\n/', $r['text']) as $line) {
+                $line = trim($line);
+                $line = preg_replace('/^[\s\d\.、\-\*）\)【\[]+/u', '', $line);
+                $line = trim(str_replace(array('"', '“', '”'), '', $line));
+                if ($line !== '' && mb_strlen($line, 'UTF-8') >= 8 && mb_strlen($line, 'UTF-8') <= 140) $out[] = $line;
+            }
+            $out = array_values(array_slice(array_unique($out), 0, $n));
+        } else {
+            $ai_err = $r['err'];
+        }
+    }
+    $pool = jn_lines_local();
+    shuffle($pool);
+    foreach ($pool as $line) {
+        if (count($out) >= $n) break;
+        if (!in_array($line, $out, true)) $out[] = $line;
+    }
+    $guard = 0;
+    while (count($out) < $n && $guard < 3) {
+        $guard++;
+        $r = jn_remote_line();
+        if ($r === '') break;
+        if (!in_array($r, $out, true)) $out[] = $r;
+    }
+    return array('lines' => $out, 'ai_err' => $ai_err);
+}
+
+/* 页面只要 require 本文件，就会自动获得统一 UI */
+if (!defined('JN_NO_UI') && PHP_SAPI !== 'cli') {
+    ob_start('jn_inject_ui');
+}

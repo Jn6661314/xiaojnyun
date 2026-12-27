@@ -8,3 +8,7 @@ data_hlx_device.txt
 # 站点运行时缓存
 cache/
 logs/
+
+# 站点运行时数据（登录态/签到记录/AI 配置）
+site/data/
+data/
