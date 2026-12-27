@@ -139,7 +139,7 @@ switch($msg)
     break;
   case "":
     echo '<script>window.alert("登陆成功，正在为您自动跳转至首页！");</script>';
-   setrawcookie("ekey",$key,time()+2592000000000000);
+   setrawcookie("ekey",$key,time()+86400*30);
    
         //读取记录
 $myfilert = fopen("key.txt", "r") or die("Unable to open file!");

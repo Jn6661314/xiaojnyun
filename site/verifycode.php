@@ -1,49 +1,30 @@
-<?php require_once __DIR__ . '/jn_core.php'; ?>
 <?php
-##生成验证码文件
+/* 验证码：PHP 内置的 GD 扩展不一定存在，这里用 SVG 直接输出，
+   浏览器 <img src="verifycode.php"> 同样可用，且不依赖任何扩展 */
+require_once __DIR__ . '/jn_core.php';
+if (session_status() !== PHP_SESSION_ACTIVE) { @session_start(); }
 
-session_start();
+$code = '';
+for ($i = 0; $i < 4; $i++) { $code .= (string)mt_rand(1, 9); }
+$_SESSION['verifycode'] = $code;
 
-header("Content-type: image/png");
-##生成验证码图片
+header('Content-type: image/svg+xml');
+header('Cache-Control: no-store, no-cache, must-revalidate');
+header('Pragma: no-cache');
 
-$str = "1,2,3,4,5,6,7,8,9";      
-##要显示的字符，可自己进行增删
-
-$list = explode(",", $str);
-$cmax = count($list) - 1;
-$verifyCode = '';
-for ( $i=0; $i < 4; $i++ ){
-	$randnum = mt_rand(0, $cmax);
-	$verifyCode .= $list[$randnum];           	     
-	##取出字符，组合成为我们要的验证码字符
+$w = 62; $h = 24;
+echo '<svg xmlns="http://www.w3.org/2000/svg" width="' . $w . '" height="' . $h . '" viewBox="0 0 ' . $w . ' ' . $h . '">';
+echo '<rect width="100%" height="100%" fill="#ffffff"/>';
+for ($i = 0; $i < 22; $i++) {
+    $cx = mt_rand(0, $w); $cy = mt_rand(0, $h);
+    $c = array('#00be00', '#be0000', '#b4c8c8', '#6a8cff');
+    echo '<circle cx="' . $cx . '" cy="' . $cy . '" r="1" fill="' . $c[array_rand($c)] . '"/>';
 }
-$_SESSION['verifycode'] = $verifyCode;        
-##将字符放入SESSION中
-
-$im = imagecreate(50,20);    
-##生成图片
-
-$black = imagecolorallocate($im, 0,0,0);
-$white = imagecolorallocate($im, 255,255,255);
-$green = imagecolorallocate($im, 0,190,0);
-$gray = imagecolorallocate($im, 180,200,200);
-$red = imagecolorallocate($im, 190, 0, 0);
-##设置的颜色
-
-imagefill($im,0,0,$white);     
-##给图片填充颜色
-
-imagestring($im, 5, 8, 2, $verifyCode, $black);   
-##将验证码写入到图片中
- 
-for($i=0;$i<20;$i++) {
-	imagesetpixel($im, rand(0,48), rand(0,18), $green);    
-	imagesetpixel($im, rand(0,48), rand(0,18), $red);
-	imagesetpixel($im, rand(0,48), rand(0,18), $gray);
+for ($i = 0; $i < 4; $i++) {
+    $x = 5 + $i * 14 + mt_rand(-2, 2);
+    $y = 17 + mt_rand(-2, 2);
+    $rot = mt_rand(-16, 16);
+    echo '<text x="' . $x . '" y="' . $y . '" font-family="monospace" font-size="17" font-weight="700" fill="#222"'
+        . ' transform="rotate(' . $rot . ' ' . $x . ' ' . $y . ')">' . $code[$i] . '</text>';
 }
-##加入点状干扰象素
- 
-imagepng($im);
-imagedestroy($im);
-?>
+echo '</svg>';

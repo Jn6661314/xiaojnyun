@@ -5,7 +5,7 @@ if (!function_exists('jn_need_data')) {
     {
         $uid = isset($_GET['u']) ? $_GET['u'] : (isset($_COOKIE['uid']) ? $_COOKIE['uid'] : '');
         $f = __DIR__ . '/xiaojnroobots/' . preg_replace('/[^0-9A-Za-z_\-]/', '', (string)$uid) . '.txt';
-        if ($uid === '' || !is_file($f)) {
+        if ($uid === '' || !is_file($f) || @filesize($f) < 8) {
             if (!headers_sent()) header('Content-Type: text/html; charset=utf-8');
             echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
                . '<body style="margin:0;background:#0a0d11;color:#e7edf5;font:15px/1.7 -apple-system,sans-serif;padding:26px">'

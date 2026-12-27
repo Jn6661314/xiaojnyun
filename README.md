@@ -6,27 +6,28 @@
 
 ## 版本
 
-- 站点 / App：**v2.4.7**（2026-12-28）
-- 底座：小Jn云端版（171 个 PHP 页，一页未删）+ 葫芦侠3楼网页版二版前端
+- 站点 / App：**v2.5.2**（2026-12-28）
+- 底座：小Jn云端版（171 个 PHP 页，一页未删）+ 葫芦侠3楼网页版二版前端；站点共 197 个 PHP 页
 - App 包名 `com.jn.hlxtool`，minSdk 21 / targetSdk 28，内置 PHP 8 服务，端口 8080
-- 页面实测：导航内 85 个页面逐个用真实浏览器（安卓 UA、412×860、带登录态）跑过，**0 异常**
+- 页面实测：197 个 PHP 页在 MuMu 模拟器（Android 15 / x86_64）里带登录态逐页真实请求，**0 报错、0 空白、0 致命错误**
+- 发帖实测：设备内 `newpost.php` 走原生签名直发 `post/create` 成功进审核（postID 56218471）
 
 ## 下载
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.4.7（42MB），覆盖安装即可，离线可用 | https://aka.doubaocdn.com/s/GSbwtqQIK9 |
-| 网页部署包 | 整站源码 zip（v2.4.7，12MB，含资源） | https://aka.doubaocdn.com/s/4yRUudqHHs |
+| Android APK | v2.5.2，含官方原生签名库，覆盖安装即可，离线可用 | https://aka.doubaocdn.com/s/RGlX9NdzMe |
+| 网页部署包 | 整站源码 zip（13MB，含资源） | https://aka.doubaocdn.com/s/V3JNfXO0fP |
 | 上一版 APK | v2.4.6（保留备回） | https://aka.doubaocdn.com/s/sCUS7XmxUO |
 
-## v2.4.7 更新
+## v2.5.2 更新（原生签名打通发帖）
 
-- **水帖格式页 st1~st4 重写**：顶部显示当前登录态（已登录 昵称 + UID），按「短句 / 带表情 / 长段落 / 问答体」四种格式生成可直接复制的文案；不再自动调用已关闭的发帖老接口，因此不会再有 `参数不能为空` `参数异常` 这类报错。
-- **登录态自动续期**：任意接口返回 `code=103 / 未登录` 时，自动从账号池里取出当前账号的密码重登并重发该请求（同一账号 60 秒最多一次，避免触发官方登录限频）；页面打开时每 10 分钟自检一次令牌，失效即静默修复，所以不会再出现「导航条显示已登录、正文却提示未登录」。
-- **令牌统一**：老页面习惯把 cookie 里的 `ekey` 当接口 `_key` 用，现在桥接层会把 `ekey/_key/key` 全部写回当前真实令牌，`jn_fetch` 也会把 URL 里过期的 `_key` 换掉。
-- **图片上传**：新增 `upl.php`（站内 `data/uploads` 直链 / 官方七牛通道双模式）与独立页 `upload.php`，水帖编辑器内可上传并插入图文。
-- **登录页滑块**：接入腾讯验证码 `TencentCaptcha`，浏览器环境可正常弹出 394×394 滑块。
-- **稳定性**：st1~st4 写入请求加 6 秒超时 + 25 秒总时限；全站 86 页真实浏览器逐页审计 **0 报错**（含坏图、JS 异常、空白页、错误文案检测）。
+- **发帖真的能发了**：把官方 `libhuluxia-lib.so`（arm64-v8a / armeabi-v7a / x86_64 三份）整包迁进 APK，dex 里加了 `com.huluxia.compressor.HlxRequestSign` 壳 + `SignBridge`（本地 8130 端口签名服务）。PHP 侧 `jn_post_create()` 把待签串发给本地桥，拿回官方算法的 sign 再去 `post/create`，**设备内实测发帖成功进审核**（返回 `code 201` + postID）
+- **接口版本踩坑记录**：`post/create/ANDROID/4.2.6` 无论怎么签都回 `104 参数异常`；换成 `4.1.8`（`4.2.2` 亦可）并补齐 `voice/patcha/user_ids/remindTopics/is_app_link=3/type=0/is_app_post=0` 才通。缺 `voice` 报「没有权限使用图文混编功能」，`is_app_post=1` 报「没有权限发表资源帖子」
+- **新增「发帖」页（newpost.php）** 与 **「签名诊断」（signsvc.php）**：面板里直接进；纯网页版会明确提示没有原生库、只生成文案
+- **老页面 500 清零**：`login2.php`/`stjlsc.php` 的 `setrawcookie` 到期时间超过 99xx 年，PHP 8 直接抛 ValueError → 收成 30 天；`scjqr2.php` 的 `fopen/fread/fclose` 在数据文件缺失或为空时会拿 false 去当资源 → 全部加保护；`xiaojnjk.php` 等 5 个机器人管理页在数据文件为空时会跑进业务逻辑 → 数据守卫要求文件非空，缺数据给提示页
+- **验证码不再 500**：`verifycode.php` 原来依赖 GD 扩展，APK 内置的 PHP 没编 GD → 改成直接输出 SVG 验证码，浏览器 `<img>` 照常显示
+- **全站逐页实跑**：197 个 PHP 页在 MuMu（Android 15，x86_64）里用真实 HTTP + 完整登录态逐页请求，**无 4xx/5xx、无 PHP 致命错误、无空白页**；只有 6 个纯 include/API 文件（`cfg2/ui/jn_compat/hlx2/lz/upl`）本来就不输出页面，且都不在导航里
 
 ## v2.4.6 更新
 

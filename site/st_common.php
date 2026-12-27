@@ -2,7 +2,7 @@
 /**
  * 水帖格式页公共实现（st1~st4）
  * 页面只负责：显示登录状态 / 按格式生成可复制的文案 / 上传图片
- * 自动发帖（post/create）官方已关老通道且新通道需原生签名，这里不再尝试，避免页面报参数错误
+ * 发帖（post/create）需要原生签名：APK 内由 libhuluxia-lib.so 计算，这里只生成文案，去 newpost.php 发布
  */
 require_once __DIR__ . '/jn_core.php';
 require_once __DIR__ . '/ui.php';
@@ -111,7 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['act']) && $_POST['act
       <a class="jn-btn ghost sm block" href="./upload.php">上传图片拿链接</a>
       <a class="jn-btn ghost sm block" href="./water.php">图文帖编辑器</a>
     </div>
-    <div class="jn-sub" style="margin-top:9px;font-size:12.2px">发帖接口（<code>post/create</code>）当前版本要求原生签名，网页端只能生成文案并复制到官方 App 发布，页面不再自动提交。</div>
+    <div class="jn-sub" style="margin-top:9px;font-size:12.2px">发帖接口（<code>post/create</code>）需要官方原生签名：APK 内已接好，复制文案后去 <a href="./newpost.php"><b>发帖</b></a> 页粘贴图片 key 就能直接发布；纯网页版才需要手动去 App 里发。</div>
   </div>
 </div>
 <script>
