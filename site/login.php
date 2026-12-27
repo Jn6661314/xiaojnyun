@@ -58,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mode === 'pwd') {
   <div class="jn-card">
     <div class="jn-row" style="gap:7px;margin-bottom:14px">
       <a class="jn-btn sm" href="./login.php?force=1" style="flex:1">密码登录</a>
-      <a class="jn-btn sm ghost" href="javascript:void(0)" onclick="document.getElementById('smsbox').style.display='block'" style="flex:1">短信验证码</a>
+      <a class="jn-btn sm ghost" href="javascript:void(0)" onclick="jnSliderLogin()" style="flex:1">滑块登录</a>
     </div>
 
     <form method="post">
@@ -81,8 +81,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mode === 'pwd') {
 
     <?php if ($err !== ''): ?><?php echo jn_alert($err, 'err'); ?><?php endif; ?>
 
-    <div id="smsbox" style="display:none;margin-top:14px">
-      <?php echo jn_alert('短信验证码依赖官方客户端的腾讯滑块票据，纯网页无法代替手机完成滑块校验，当前版本请用密码登录。', 'info'); ?>
+    <div style="margin-top:14px">
+      <?php echo jn_alert('「滑块登录」会先弹出腾讯滑块，划过后用上面填写的手机号和密码完成登录；滑块只是为了拦住脚本爆破，官方接口本身不校验票据。网络无法加载滑块组件时，直接点蓝色「登录」按钮即可。', 'info'); ?>
     </div>
   </div>
 
@@ -109,5 +109,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mode === 'pwd') {
     频繁失败多为官方风控限频，等几分钟再试。
   </div>
 </div>
+
+<script src="https://turing.captcha.qcloud.com/TCaptcha.js"></script>
+<script>
+function jnToast(msg){
+  var d = document.createElement('div');
+  d.textContent = msg;
+  d.style.cssText = 'position:fixed;left:50%;bottom:9%;transform:translateX(-50%);background:rgba(28,32,40,.95);color:#fff;padding:11px 18px;border-radius:12px;font-size:13.5px;z-index:9999;box-shadow:0 6px 24px rgba(0,0,0,.4)';
+  document.body.appendChild(d);
+  setTimeout(function(){ d.style.opacity='0'; d.style.transition='opacity .3s'; }, 1800);
+  setTimeout(function(){ d.remove(); }, 2200);
+}
+function jnSliderLogin(){
+  var f = document.querySelector('form');
+  if (!f) return;
+  var acc = (f.account && f.account.value || '').trim();
+  var pwd = (f.password && f.password.value || '').trim();
+  if (!acc || !pwd) { jnToast('先把手机号和密码填好，再划滑块'); return; }
+  if (typeof TencentCaptcha === 'undefined') { jnToast('滑块组件没加载出来，直接点蓝色登录按钮'); return; }
+  var cap = new TencentCaptcha('2054854677', function(res){
+    if (res && res.ret === 0) {
+      var t = document.createElement('input');
+      t.type = 'hidden'; t.name = 'tc_ticket'; t.value = res.ticket || '';
+      f.appendChild(t);
+      var r = document.createElement('input');
+      r.type = 'hidden'; r.name = 'tc_randstr'; r.value = res.randstr || '';
+      f.appendChild(r);
+      jnToast('滑块通过，正在登录…');
+      f.submit();
+    } else {
+      jnToast('滑块未通过，可再试一次');
+    }
+  });
+  try { cap.show(); } catch (e) { jnToast('滑块异常：' + e.message); }
+}
+</script>
 </body>
 </html>

@@ -21,8 +21,15 @@ define('JN_UA', 'okhttp/3.12.0');
 require_once __DIR__ . '/jn_compat.php';
 
 /* ---------------- 登录态归一（老页面只认 GET/POST 参数，这里用 cookie 兜底） ---------------- */
+function jn_auth_bridge_keepalive()
+{
+    if (function_exists('jn_keepalive')) jn_keepalive();
+}
+
 function jn_auth_bridge()
 {
+    /* 令牌失效自动重登（10 分钟内最多校验一次，见 jn_keepalive） */
+    jn_auth_bridge_keepalive();
     static $done = false;
     if ($done) return;
     $done = true;
@@ -42,6 +49,9 @@ function jn_auth_bridge()
         $_REQUEST[$p] = $k;
         if (empty($GLOBALS[$p])) $GLOBALS[$p] = $k;
     }
+    /* ekey 在老页面被直接当接口令牌用：统一写回当前真实令牌，避免把加密串传给接口被判未登录 */
+    $_COOKIE['ekey'] = $k;
+    $_COOKIE['_key'] = $k;
     if (!headers_sent() && empty($_COOKIE['key'])) {
         $exp = time() + 86400 * 30;
         if (PHP_VERSION_ID >= 70300) setcookie('key', $k, array('expires' => $exp, 'path' => '/', 'samesite' => 'Lax'));
@@ -221,6 +231,9 @@ function jn_api($path, $params = array(), $signKeys = false, $method = 'GET')
         $msg = isset($r['msg']) ? $r['msg'] : '';
         if (strpos($msg, '版本') === false && strpos($msg, '接口') === false) break;
     }
+    if ($last !== null && jn_unauth_raw(json_encode($last)) && jn_relogin()) {
+        return jn_api($path, $params, $signKeys, $method);
+    }
     return $last === null ? array('status' => '-3', 'msg' => '无响应') : $last;
 }
 
@@ -268,6 +281,13 @@ function jn_fetch($url, $post = null, $noVerify = false)
     /* 一批老页面把 cookie 里的 key 当“明文密码”重新登录（md5(key) 当 password 传）。
        这里的 key 其实是登录令牌，登录必然失败，页面就会判成“未登录”。
        识别到这种情况时直接用当前登录态应答，让这些页面能正常往下走。 */
+    /* 老页面常把 cookie 里的 ekey（加密串）或过期的旧 key 直接拼进 URL，这里统一换回当前令牌 */
+    if ($url !== '' && strpos($url, '/account/login') === false) {
+        $curK = jn_key();
+        if ($curK !== '' && preg_match('/([?&]_key=)([^&]*)/', $url, $m)) {
+            if ($m[2] !== $curK) $url = preg_replace('/([?&]_key=)[^&]*/', '${1}' . $curK, $url, 1);
+        }
+    }
     if (strpos($url, '/account/login') !== false) {
         $curKey = jn_key();
         if ($curKey !== '') {
@@ -305,6 +325,9 @@ function jn_fetch($url, $post = null, $noVerify = false)
     $raw = curl_exec($ch);
     curl_close($ch);
     if (($raw === false || $raw === '') && !$noVerify) return jn_fetch($url, $post, true);
+    if (is_string($raw) && jn_unauth_raw($raw) && !$noVerify) {
+        if (jn_relogin()) return jn_fetch(jn_swap_key($url), $post, $noVerify);
+    }
     return $raw === false ? '' : $raw;
 }
 
@@ -451,6 +474,119 @@ function jn_login($account, $password)
         return $r;
     }
     return $r === null ? array('status' => '-3', 'msg' => '无响应') : $r;
+}
+
+/* ---------------- 登录态自动续期（检测到未登录 → 用账号池里的当前账号自动重登） ---------------- */
+function jn_relogin_file()
+{
+    $d = __DIR__ . '/data';
+    if (!is_dir($d)) @mkdir($d, 0775, true);
+    return $d . '/relogin.json';
+}
+
+function jn_relogin_state()
+{
+    $f = jn_relogin_file();
+    $j = is_readable($f) ? json_decode((string)@file_get_contents($f), true) : array();
+    return is_array($j) ? $j : array();
+}
+
+function jn_relogin_state_set(array $st)
+{
+    return @file_put_contents(jn_relogin_file(), json_encode($st, JSON_UNESCAPED_UNICODE)) !== false;
+}
+
+/**
+ * 未登录判定：官方所有接口在令牌失效时统一返回 code 103 / “未登录”
+ */
+function jn_unauth_raw($raw)
+{
+    if (!is_string($raw) || $raw === '') return false;
+    if (preg_match('/"code"\s*:\s*"?103"?/', $raw)) return true;
+    if (preg_match('/"code"\s*:\s*"?1001"?/', $raw)) return true;
+    if (strpos($raw, '未登录') !== false) return true;
+    if (strpos($raw, '重新登录') !== false) return true;
+    return false;
+}
+
+/**
+ * 用账号池里与当前 uid 对应的账号密码重新登录一次
+ * - 同一账号 60 秒内最多尝试一次（官方登录限频，失败会锁一段时间）
+ * - 内部有重入保护，jn_login 走 jn_signed_request 不会再次触发本函数
+ */
+function jn_relogin($force = false)
+{
+    static $doing = false;
+    if ($doing) return false;
+    $uid = jn_uid();
+    if ($uid === '') return false;
+
+    $st = jn_relogin_state();
+    $last = isset($st['try_' . $uid]) ? (int)$st['try_' . $uid] : 0;
+    if (!$force && time() - $last < 60) return false;
+
+    $acc = null;
+    foreach (jn_acc_all() as $it) {
+        if ((string)(isset($it['uid']) ? $it['uid'] : '') === (string)$uid) { $acc = $it; break; }
+    }
+    if ($acc === null) return false;
+    $pwd = jn_acc_crypt($acc['pwd'], true);
+    if ($pwd === '') return false;
+
+    $st['try_' . $uid] = time();
+    jn_relogin_state_set($st);
+
+    $doing = true;
+    $r = jn_login($acc['account'], $pwd);
+    $doing = false;
+
+    if (isset($r['status']) && $r['status'] == 1) {
+        $fl = jn_user_fields($r);
+        jn_acc_save($acc['account'], $pwd, array(
+            'uid'   => $fl['uid'],
+            'nick'  => $fl['nick'] !== '' ? $fl['nick'] : $acc['account'],
+            'level' => $fl['level'],
+        ));
+        $st = jn_relogin_state();
+        $st['ok_' . $uid] = time();
+        jn_relogin_state_set($st);
+        $GLOBALS['jn_relogin_done'] = 1;
+        return true;
+    }
+    return false;
+}
+
+/** 把 URL 里的旧 _key 换成当前 _key（重登成功后重发同一条请求用） */
+function jn_swap_key($url)
+{
+    $k = jn_key();
+    if ($k === '') return $url;
+    if (preg_match('/([?&]_key=)[^&]*/', $url)) {
+        return preg_replace('/([?&]_key=)[^&]*/', '${1}' . $k, $url, 1);
+    }
+    return $url . (strpos($url, '?') === false ? '?' : '&') . '_key=' . $k;
+}
+
+/**
+ * 页面打开时的登录态自检：令牌失效就自动重登，避免“导航显示已登录、正文却提示未登录”
+ * 同一账号 10 分钟内只校验一次，不拖慢页面
+ */
+function jn_keepalive()
+{
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    if (!jn_logged()) return;
+    $uid = jn_uid();
+    $st = jn_relogin_state();
+    $chk = isset($st['chk_' . $uid]) ? (int)$st['chk_' . $uid] : 0;
+    if (time() - $chk < 600) return;
+    $st['chk_' . $uid] = time();
+    jn_relogin_state_set($st);
+
+    $r = jn_api('user/info', array('user_id' => $uid));
+    if (isset($r['status']) && $r['status'] == 1) return;
+    if (jn_unauth_raw(json_encode($r))) jn_relogin(true);
 }
 
 /* 签到（单板块）：time 必须是毫秒，签名只覆盖 cat_id + time */
@@ -762,6 +898,9 @@ HTML;
 
 function jn_inject_ui($html)
 {
+    /* JSON / 下载类响应不注入任何前端垫片，避免污染接口返回 */
+    $hs = function_exists('headers_list') ? implode(',', headers_list()) : '';
+    if ($hs !== '' && (stripos($hs, 'application/json') !== false || stripos($hs, 'attachment') !== false)) return $html;
     if (stripos($html, '__JNSHIM') === false) {
         if (preg_match('/<head[^>]*>/i', $html)) $html = preg_replace('/<head[^>]*>/i', '$0' . jn_shim(), $html, 1);
         else $html = jn_shim() . $html;
