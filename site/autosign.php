@@ -31,6 +31,11 @@ if($cats!=null){
 echo '<script>window.alert("登录过期，请返回主页面重新登录");</script>';
 }
 
+/* 今天已经签过：别再一个一个板块打接口 */
+if (jn_sign_already()) {
+    echo '<div style="font-size:16px;line-height:1.8">今天已经签到过了，不用重复签。<br><a href="/tool.php">返回面板</a></div>';
+    exit;
+}
 $getCatJson=jn_fetch("https://floor.huluxia.com/category/list/ANDROID/4.2.3?platform=2&gkey=000000&app_version=4.2.0.4.2&versioncode=20141472&market_id=floor_web&_key="."&phone_brand_type=OP&is_hidden=1");
 
 $catArray=json_decode($getCatJson,true);

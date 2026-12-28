@@ -15,6 +15,11 @@ if($account==null)
 echo"登录过期或未登录！！！";
 }
 
+/* 这个账号今天已经签过就别再签一遍（官方签到是每天一次，重复调用纯属浪费请求） */
+if (jn_sign_already($_GET["ekey"])) {
+    echo "今天已经签到过了，不用重复签";
+    exit;
+}
 $getCatJson=jn_fetch("https://floor.huluxia.com/category/list/ANDROID/4.2.3");
 $catArray=json_decode($getCatJson,true);
 $cats=$catArray["categories"];

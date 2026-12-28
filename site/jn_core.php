@@ -551,8 +551,84 @@ function jn_sign_mark($uid, $cid = 0)
     return true;
 }
 
+/* 官方「今天到底签没签」：user/signin/detail 的 thisDay[今天-1] === 1 就是已签。
+   葫芦侠的签到是「每天一次、不分板块」，所以这一个值就够页面和批量签到用。
+   结果按 uid 落到 data/signstate.json，2 分钟内复用，避免每个页面都多一次请求。 */
+function jn_sign_state_file()
+{
+    return jn_content_dir() . '/signstate.json';
+}
+
+function jn_sign_official($uid = null, $force = false)
+{
+    $uid = ($uid === null || (string)$uid === '') ? jn_uid() : (string)$uid;
+    $day = (int)date('j');
+    $def = array('signed' => false, 'days' => 0, 'today' => 0, 'ts' => 0);
+    if ($uid === '' || jn_key() === '') return $def;
+
+    $f = jn_sign_state_file();
+    $all = array();
+    if (is_file($f)) {
+        $t = json_decode((string)@file_get_contents($f), true);
+        if (is_array($t)) $all = $t;
+    }
+    if (!$force && isset($all[$uid]) && is_array($all[$uid]) && (time() - (int)$all[$uid]['ts']) < 120) {
+        $c = $all[$uid];
+        $c['signed'] = !empty($c['signed']);
+        return $c;
+    }
+
+    $r = jn_signed_request('user/signin/detail', array(), array(), array('4.0'));
+    $out = $def;
+    $out['ts'] = time();
+    if (isset($r['status']) && $r['status'] == 1 && !empty($r['thisDay']) && is_array($r['thisDay'])) {
+        $today = isset($r['thisDay'][$day - 1]) ? (int)$r['thisDay'][$day - 1] : 0;
+        /* 1 = 已签，0 = 未签，2 = 还没到的日子 */
+        $out['today'] = $today;
+        $out['signed'] = ($today === 1);
+        $out['days'] = isset($r['continueDays']) ? (int)$r['continueDays'] : 0;
+    } elseif (jn_unauth_raw(json_encode($r))) {
+        /* 未登录 / 令牌失效时不要缓存成“未签”，免得把已签状态盖掉 */
+        return $def;
+    } else {
+        /* 接口异常：回落到本地记录 */
+        $s = jn_sign_state($uid);
+        $out['signed'] = ($s['date'] === date('Y-m-d'));
+    }
+    $all[$uid] = $out;
+    @file_put_contents($f, json_encode($all, JSON_UNESCAPED_UNICODE));
+    @chmod($f, 0600);
+    if (!headers_sent()) {
+        $exp = time() + 86400 * 30;
+        if (PHP_VERSION_ID >= 70300) setcookie('jn_sign', $out['signed'] ? date('Y-m-d') : '', array('expires' => $exp, 'path' => '/', 'samesite' => 'Lax'));
+        else setcookie('jn_sign', $out['signed'] ? date('Y-m-d') : '', $exp, '/');
+        $_COOKIE['jn_sign'] = $out['signed'] ? date('Y-m-d') : '';
+    }
+    return $out;
+}
+
+/* 批量签到前的统一闸门：传某个账号的令牌，今天签过就返回 true，别再去打一遍接口 */
+function jn_sign_already($key = null, $uid = null)
+{
+    $key = ($key === null) ? jn_key() : (string)$key;
+    if ($key === '') return false;
+    $oldE = isset($_COOKIE['ekey']) ? $_COOKIE['ekey'] : null;
+    $oldU = isset($_COOKIE['uid']) ? $_COOKIE['uid'] : null;
+    $_COOKIE['ekey'] = $key;
+    $_COOKIE['_key'] = $key;
+    $u = ($uid === null) ? '' : (string)$uid;
+    if ($u !== '') $_COOKIE['uid'] = $u;
+    $st = jn_sign_official($u !== '' ? $u : null, true);
+    if ($oldE === null) unset($_COOKIE['ekey'], $_COOKIE['_key']); else { $_COOKIE['ekey'] = $oldE; $_COOKIE['_key'] = $oldE; }
+    if ($oldU === null) unset($_COOKIE['uid']); else $_COOKIE['uid'] = $oldU;
+    return !empty($st['signed']);
+}
+
 function jn_signed_today($uid)
 {
+    /* 先问官方，官方不可用时才看本地记录 / cookie */
+    $o = jn_sign_official($uid);
+    if (!empty($o['ts'])) return !empty($o['signed']);
     if (isset($_COOKIE['jn_sign']) && $_COOKIE['jn_sign'] === date('Y-m-d')) return true;
     $s = jn_sign_state($uid);
     return $s['date'] === date('Y-m-d');
@@ -620,7 +696,7 @@ function jn_login($account, $password)
         'account/login',
         array('account' => $account, 'login_type' => '2', 'password' => md5($password), 'voice_code' => ''),
         array('account', 'password', 'voice_code'),
-        array('4.2.6', '4.2.4')
+        array('4.2.4', '4.2.6')
     );
     if (isset($r['status']) && $r['status'] == 1 && !empty($r['_key'])) {
         $f = jn_user_fields($r);
@@ -634,6 +710,67 @@ function jn_login($account, $password)
         return $r;
     }
     return $r === null ? array('status' => '-3', 'msg' => '无响应') : $r;
+}
+
+/* ---------------- 手机短信验证码登录 ----------------
+   官方流程（反编译 4.4.x 客户端得到）：
+   1) 滑动腾讯行为验证码（AppID 2054854677）→ 拿到 ticket + randstr；
+   2) /vcode/send/ANDROID/4.0  phone + bussiness_type + send_type + ticket + rand  → 发短信；
+   3) /account/login/ANDROID/4.x  login_type=1、account=手机号、voice_code=短信码、password 留空。
+   票据由官方服务端校验，所以第 1 步必须真人划一次，脚本过不去。 */
+function jn_send_vcode($phone, $ticket, $randstr, $btype = '1', $sendType = '1')
+{
+    $phone = trim((string)$phone);
+    if (!preg_match('/^1\d{10}$/', $phone)) return array('status' => '-1', 'msg' => '手机号格式不对');
+    if (trim((string)$ticket) === '') return array('status' => '-1', 'msg' => '没有拿到滑块票据，先划一次滑块');
+
+    $r = jn_signed_request(
+        'vcode/send',
+        array(
+            'phone' => $phone,
+            'bussiness_type' => (string)$btype,
+            'send_type' => (string)$sendType,
+            'ticket' => (string)$ticket,
+            'rand' => (string)$randstr,
+        ),
+        array('phone', 'bussiness_type', 'send_type', 'ticket', 'rand'),
+        array('4.0')
+    );
+    if (isset($r['status']) && $r['status'] == 1) return $r;
+    $msg = isset($r['msg']) ? (string)$r['msg'] : '';
+    if ($msg === '') $msg = '发送失败，稍后再试';
+    if (strpos($msg, '行为验证码') !== false) $msg = '滑块票据过期了，再划一次';
+    if (strpos($msg, '频繁') !== false || strpos($msg, '过快') !== false) $msg = '发得太频繁了，等 1 分钟再点';
+    return array('status' => '-1', 'msg' => $msg, 'raw' => $r);
+}
+
+function jn_login_vcode($account, $code)
+{
+    $account = trim((string)$account);
+    $code = trim((string)$code);
+    if (!preg_match('/^1\d{10}$/', $account)) return array('status' => '-1', 'msg' => '手机号格式不对');
+    if (!preg_match('/^\d{4,8}$/', $code)) return array('status' => '-1', 'msg' => '短信验证码一般是 6 位数字');
+
+    $r = jn_signed_request(
+        'account/login',
+        array('account' => $account, 'login_type' => '1', 'password' => '', 'voice_code' => $code),
+        array('account', 'password', 'voice_code'),
+        array('4.2.4', '4.2.6')
+    );
+    if (isset($r['status']) && $r['status'] == 1 && !empty($r['_key'])) {
+        $f = jn_user_fields($r);
+        jn_set_user($r['_key'], (string)$f['uid'], $f['nick'] !== '' ? $f['nick'] : $account);
+        $exp = time() + 86400 * 30;
+        foreach (array('key' => $r['_key'], 'phone' => $account) as $ck => $cv) {
+            if (PHP_VERSION_ID >= 70300) setcookie($ck, $cv, array('expires' => $exp, 'path' => '/', 'samesite' => 'Lax'));
+            else setcookie($ck, $cv, $exp, '/');
+            $_COOKIE[$ck] = $cv;
+        }
+        return $r;
+    }
+    $msg = isset($r['msg']) ? (string)$r['msg'] : '';
+    if ($msg === '' || $msg === '登录失败,请重新登录') $msg = '验证码不对或已过期，重新获取一条';
+    return array('status' => '-1', 'msg' => $msg, 'raw' => $r);
 }
 
 /* ---------------- 登录态自动续期（检测到未登录 → 用账号池里的当前账号自动重登） ---------------- */
@@ -940,6 +1077,7 @@ function jn_acc_save($account, $password, $info = array())
         'uid'     => isset($info['uid']) ? (string)$info['uid'] : '',
         'nick'    => isset($info['nick']) ? $info['nick'] : '',
         'level'   => isset($info['level']) ? $info['level'] : '',
+        'key'     => isset($info['key']) ? (string)$info['key'] : '',
         'ts'      => time(),
     );
     if ($hit >= 0) $list[$hit] = $row; else $list[] = $row;
@@ -959,11 +1097,24 @@ function jn_acc_switch($account)
     foreach (jn_acc_all() as $it) {
         if ($it['account'] !== $account) continue;
         $pwd = jn_acc_crypt($it['pwd'], true);
+        /* 短信验证码登录的账号没有密码，池里存了当时的令牌，直接用它换登录态 */
+        if ($pwd === '' && !empty($it['key'])) {
+            $_COOKIE['ekey'] = $it['key'];
+            $_COOKIE['_key'] = $it['key'];
+            $ui = jn_api('user/info', array('user_id' => isset($it['uid']) ? $it['uid'] : ''));
+            if (isset($ui['status']) && $ui['status'] == 1) {
+                $f = jn_user_fields($ui);
+                jn_set_user($it['key'], (string)$f['uid'], $f['nick'] !== '' ? $f['nick'] : $account);
+                return array('status' => 1, 'msg' => '', '_key' => $it['key'], 'user' => array('userID' => $f['uid'], 'nick' => $f['nick']));
+            }
+            unset($_COOKIE['ekey'], $_COOKIE['_key']);
+            return array('status' => '-1', 'msg' => '这个账号是用短信验证码登录的，令牌已过期，请重新获取验证码登录一次');
+        }
         if ($pwd === '') return array('status' => '-1', 'msg' => '本地密码解密失败');
         $r = jn_login($account, $pwd);
         if (isset($r['status']) && $r['status'] == 1) {
             $f = jn_user_fields($r);
-            jn_acc_save($account, $pwd, array('uid' => $f['uid'], 'nick' => $f['nick'] !== '' ? $f['nick'] : $account, 'level' => $f['level']));
+            jn_acc_save($account, $pwd, array('uid' => $f['uid'], 'nick' => $f['nick'] !== '' ? $f['nick'] : $account, 'level' => $f['level'], 'key' => $r['_key']));
             return $r;
         }
         return $r;
@@ -1435,6 +1586,76 @@ function jn_gen_lines($n, $style)
         if (!in_array($r, $out, true)) $out[] = $r;
     }
     return array('lines' => $out, 'ai_err' => $ai_err);
+}
+
+/* 只要标题：AI 不接时用正文里的关键词拼一个像人起的标题 */
+function jn_title_from($body)
+{
+    $raw = trim(str_replace(array('“', '”', '"', "'", '‘', '’'), '', (string)$body));
+    /* 取正文第一句当标题：比硬截 18 个字像人起的多 */
+    $parts = preg_split('/[，。！？；：\n]/u', $raw);
+    $first = isset($parts[0]) ? trim($parts[0]) : '';
+    if (mb_strlen($first, 'UTF-8') > 20) $first = mb_substr($first, 0, 18, 'UTF-8') . '…';
+    if ($first === '' || mb_strlen($first, 'UTF-8') < 4) {
+        $tail = array('今天随手记一下', '有点想聊两句', '记录一下今天', '就这样吧');
+        return $tail[array_rand($tail)];
+    }
+    return $first;
+}
+
+/* 一次生成「标题 + 正文」成对内容（水帖页的一键生成用） */
+function jn_gen_posts($n, $style)
+{
+    $n = max(1, min(20, (int)$n));
+    $style = trim((string)$style);
+    if ($style === '') $style = '日常';
+    $posts = array();
+    $c = jn_ai_conf();
+    $ai_err = '';
+    if ($c['base'] !== '' && $c['key'] !== '') {
+        $sys = '你在帮一个游戏社区（葫芦侠）的用户写水帖。要求：像普通年轻人随手发的，口语、短句、有具体生活细节；'
+            . '不用“家人们”“宝子”这类营销腔，不堆 emoji，不写标题党。每条给出一个标题和一段正文：'
+            . '标题 6~18 字、像真实用户随手起的；正文 30~80 字。'
+            . '严格按这个格式输出，每条三行：第一行标题，第二行正文，第三行空行。不要编号、不要引号、不要解释。';
+        $user = '风格：' . $style . '。写 ' . $n . ' 条，主题偏日常、游戏、校园、吃饭、通勤、熬夜、宿舍。';
+        $r = jn_ai_chat($sys, $user, 240 + $n * 110);
+        if ($r['ok']) {
+            $buf = array();
+            foreach (preg_split('/\r?\n/', $r['text']) as $line) {
+                $line = trim(preg_replace('/^[\s\d\.、\-\*）\)【\[#]+/u', '', $line));
+                $line = trim(str_replace(array('"', '“', '”', '**'), '', $line));
+                if ($line === '') {
+                    if (count($buf) >= 2) { $posts[] = array('title' => $buf[0], 'body' => $buf[1]); }
+                    $buf = array();
+                    continue;
+                }
+                $buf[] = $line;
+            }
+            if (count($buf) >= 2 && count($posts) < $n) $posts[] = array('title' => $buf[0], 'body' => $buf[1]);
+        } else {
+            $ai_err = $r['err'];
+        }
+    }
+    $clean = array();
+    foreach ($posts as $p) {
+        $t = trim($p['title']);
+        $b = trim($p['body']);
+        if ($b === '' || mb_strlen($b, 'UTF-8') < 8) continue;
+        if (mb_strlen($t, 'UTF-8') < 4 || mb_strlen($t, 'UTF-8') > 24) $t = jn_title_from($b);
+        if (mb_strlen($b, 'UTF-8') > 300) $b = mb_substr($b, 0, 300, 'UTF-8');
+        $clean[] = array('title' => $t, 'body' => $b);
+        if (count($clean) >= $n) break;
+    }
+    if (count($clean) < $n) {
+        $need = $n - count($clean);
+        $lines = jn_gen_lines($need, $style);
+        if ($ai_err === '' && isset($lines['ai_err'])) $ai_err = $lines['ai_err'];
+        foreach ($lines['lines'] as $body) {
+            $clean[] = array('title' => jn_title_from($body), 'body' => $body);
+            if (count($clean) >= $n) break;
+        }
+    }
+    return array('posts' => array_slice($clean, 0, $n), 'ai_err' => $ai_err);
 }
 
 /* 页面只要 require 本文件，就会自动获得统一 UI */

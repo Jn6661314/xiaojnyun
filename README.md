@@ -6,7 +6,7 @@
 
 ## 版本
 
-- 站点 / App：**v2.6.1**（2026-12-28）
+- 站点 / App：**v2.6.2**（2026-12-28）
 - 底座：小Jn云端版（171 个 PHP 页，一页未删）+ 葫芦侠3楼网页版二版前端；站点共 197 个 PHP 页
 - App 包名 `com.jn.hlxtool`，minSdk 21 / targetSdk 28，内置 PHP 8 服务，端口 8080
 - 页面实测：197 个 PHP 页在 MuMu 模拟器（Android 15 / x86_64）里带登录态逐页真实请求，**0 报错、0 空白、0 致命错误**
@@ -16,32 +16,17 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.6.1，含官方原生签名库，覆盖安装即可，离线可用 | https://github.com/Jn6661314/xiaojnyun/releases/download/v2.6.1/xiaojn-huluxia-v2.6.1.apk |
-| 网页部署包 | 整站源码 zip（13MB，含资源） | https://aka.doubaocdn.com/s/UU6qzJ2tkT |
-| 上一版 APK | v2.4.6（保留备回） | https://aka.doubaocdn.com/s/sCUS7XmxUO |
+| Android APK | v2.6.2，短信验证码登录 + 签到状态同步，含官方原生签名库 | https://aka.doubaocdn.com/s/NesUtJtBP8 |
+| 网页部署包 | 整站源码 zip（12.8MB，含资源） | https://aka.doubaocdn.com/s/D9uD2L8lbN |
+| 上一版 APK | v2.6.1（按浏览器隔离账号池） | https://aka.doubaocdn.com/s/SG0mhjHfh2 |
 
-## v2.6.1 更新（账号池按浏览器隔离）
-- 账号池从全站唯一一份 `data/acc.php` 改为**每个浏览器一份** `data/acc_<设备哈希>.php`，设备标识来自首次访问下发的随机 cookie `jn_dev`（HttpOnly，10 年）。
-- 升级后第一个访问者会把旧公共池自动迁移到自己名下，旧文件改名 `acc.legacy.php` 备份。
-- 新增**可选站点访问口令**：建 `data/gate.php` 写 `<?php $JN_GATE = '口令';` 即启用，陌生人访问任何页都会先被 `gate.php` 拦下；不建则行为不变；本机 127.0.0.1 自动放行（APK 不受影响）。
-- 验证：两个独立 cookie 容器互看不到账号；口令守卫 302 → 验证 → 回车；197 页逐页探活无新增报错。
+## v2.6.2 更新（短信验证码登录 / 签到状态同步 / 水帖一键发布）
 
-## v2.6.0 更新（选图上传 / 验证码登录 / 退出与删账号）
-- **相册选图**：WebView 补 WebChromeClient 的 onShowFileChooser；修掉 onActivityResult 里把 RESULT_OK 当取消的条件写反 bug。实测选图后计数 1/9、上传成功。
-- **退出按钮**：原生 confirm 在 WebView 静默返回 false，改自绘玻璃弹窗；退出时连 key/phone 遗留 cookie 一起清，不再被弹回面板。
-- **删已存账号**：同一原因修复，服务端删库已验证。
-- **验证码登录**：登录页密码 / 验证码 / 滑块三个 tab，SVG 四位验证码点图换一张。
-- **消息中心**：官方仅 message/new/list 可用，按 type_id=1 取通知、type_id=8 区分赞与 @我/回复，实测 27 条回复。
-- **发帖默认板块**改为「泳池」。
-
-## v2.5.3 更新（全站视觉升级：背景图 + 玻璃质感）
-
-- **加了背景图**：全站注入两张自带底图（`img/bg-main.jpg` 竖版深蓝网格光带 44KB、`img/bg-hero.jpg` 横版墨绿极光 33KB），不再是死板纯色。body 用「双径向光斑 + 线性暗蒙版 + 底图 cover」四层叠，配 22px 点阵纹理与底部渐隐
-- **卡片玻璃化**：主卡片、磁贴统一改成半透明渐变 + `backdrop-filter: blur(16px)` + 内高光 + 描边，磁贴按 3 组配色（蓝 / 青 / 紫）区分图标底，密集面板一眼能扫
-- **顶栏重绘**：毛玻璃渐变 + 品牌点光环 + 激活 pill 外发光；老页面（mdui 白底）上自动切实底深色，避免页面自带 appbar 标题透出成灰字幽灵
-- **老页面兼容**：浅色老页面走白色冷调蒙版（`jn-lt`），卡片补圆角与柔和阴影，可读性不受影响；深色页面直接吃底图
-- **图标补全**：新增 gift / code / grid / image / robot / quote / sliders 七个手绘线性图标，面板里「图片上传 / AI 写内容 / 一言 / 送葫芦 / 旧工具目录 / 旧控制面板 / 源码」不再共用同一个占位图标
-- **实机复测**：197 个 PHP 页在 MuMu（Android 15 / x86_64）带登录态重跑，191 页正常 + 6 个纯 include/API 文件（本来不输出页面、不在导航），**0 报错**；面板、登录、发帖、签到、账号管理等页面另用真浏览器（Edge + 设备内 PHP）逐页截图核对渲染
+- **真正的短信验证码登录**：登录页「短信验证码」tab = 手机号 + 官方短信码。链路照着客户端 4.4.x 反编译结果复原：腾讯行为验证码（`AppID 2054854677`）划一次拿 `ticket/randstr` → `vcode/send/ANDROID/4.0`（`phone/bussiness_type/send_type/ticket/rand`）发短信 → `account/login`（`login_type=1`，`voice_code`=短信码、`password` 留空）。上一版那个「图片验证码」tab 已下线，不再混淆
+- **不划滑块也能用**：滑块只服务于发码那一次；票据过期会明确提示「滑块票据过期了，再划一次」，不会静默失败。短信登录拿不到密码，账号池里存的是当时令牌，切号时直接用令牌换登录态
+- **签到状态改成问官方**：原来 `user/info` 根本没有 `isSign` 字段，本地 sign.json 又容易丢，所以「签过了仍显示未签」。现在统一读 `user/signin/detail` 的 `thisDay[今天-1]`（1=已签），2 分钟缓存 + 签完立刻回问一次；面板直接显示「今日已签到 · 连续 N 天」
+- **签到不再重复打 45 次接口**：葫芦侠的签到是**每天一次**（不分板块），官方签过就一律跳过。`signin.php` 首屏直接显示「今日已签到」并把开始按钮收起；`signin.php?one=cid` 命中已签返回 50ms；旧批量页 `autosign.php` / `autoqd.php` / `autoqdapi.php` 全部加了「这个账号今天签过就停」的闸门
+- **水帖一键生成标题+正文 → 一键发布**：`jn_gen_posts()` 一次产出成对内容（接了自己的 AI 就用 AI 给标题，没接就从正文首句提炼，截断到 20 字内，不像模板拼的）；每条结果都有「一键发布」按钮，直接 `post/create` 发到泳池（板块 id 自动按名称匹配），APK 内走原生签名，纯网页版会明确回「签名桥未启动」
 
 ## v2.5.2 更新（原生签名打通发帖）
 
