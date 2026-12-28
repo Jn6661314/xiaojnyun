@@ -6,7 +6,7 @@
 
 ## 版本
 
-- 站点 / App：**v2.5.3**（2026-12-28）
+- 站点 / App：**v2.6.0**（2026-12-28）
 - 底座：小Jn云端版（171 个 PHP 页，一页未删）+ 葫芦侠3楼网页版二版前端；站点共 197 个 PHP 页
 - App 包名 `com.jn.hlxtool`，minSdk 21 / targetSdk 28，内置 PHP 8 服务，端口 8080
 - 页面实测：197 个 PHP 页在 MuMu 模拟器（Android 15 / x86_64）里带登录态逐页真实请求，**0 报错、0 空白、0 致命错误**
@@ -16,9 +16,17 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.5.3，含官方原生签名库，覆盖安装即可，离线可用 | https://aka.doubaocdn.com/s/fnVbj7UDjL |
+| Android APK | v2.6.0，含官方原生签名库，覆盖安装即可，离线可用 | https://github.com/Jn6661314/xiaojnyun/releases/download/v2.6.0/xiaojn-huluxia-v2.6.0.apk |
 | 网页部署包 | 整站源码 zip（13MB，含资源） | https://aka.doubaocdn.com/s/UU6qzJ2tkT |
 | 上一版 APK | v2.4.6（保留备回） | https://aka.doubaocdn.com/s/sCUS7XmxUO |
+
+## v2.6.0 更新（选图上传 / 验证码登录 / 退出与删账号）
+- **相册选图**：WebView 补 WebChromeClient 的 onShowFileChooser；修掉 onActivityResult 里把 RESULT_OK 当取消的条件写反 bug。实测选图后计数 1/9、上传成功。
+- **退出按钮**：原生 confirm 在 WebView 静默返回 false，改自绘玻璃弹窗；退出时连 key/phone 遗留 cookie 一起清，不再被弹回面板。
+- **删已存账号**：同一原因修复，服务端删库已验证。
+- **验证码登录**：登录页密码 / 验证码 / 滑块三个 tab，SVG 四位验证码点图换一张。
+- **消息中心**：官方仅 message/new/list 可用，按 type_id=1 取通知、type_id=8 区分赞与 @我/回复，实测 27 条回复。
+- **发帖默认板块**改为「泳池」。
 
 ## v2.5.3 更新（全站视觉升级：背景图 + 玻璃质感）
 
