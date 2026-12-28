@@ -404,16 +404,43 @@ function jn_uuid()
     return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($d), 4));
 }
 
+
+/* ---------------- 设备码 ----------------
+   官方是每台手机一个固定 device_code（只生成一次，之后一直复用）。
+   以前每次请求都随机生成，发短信是一台“设备”、登录又是另一台，
+   服务端就把刚发的验证码判成“已失效”——所以这里落盘成固定值。 */
+function jn_device_file()
+{
+    $d = __DIR__ . '/data';
+    if (!is_dir($d)) @mkdir($d, 0775, true);
+    return $d . '/device.txt';
+}
+
+function jn_device()
+{
+    static $c = null;
+    if ($c !== null && $c !== '') return $c;
+    $f = jn_device_file();
+    $v = is_readable($f) ? trim((string)@file_get_contents($f)) : '';
+    if (!preg_match('/^\[d\][0-9a-f\-]{36}$/', $v)) {
+        $v = '[d]' . jn_uuid();
+        @file_put_contents($f, $v);
+    }
+    $c = $v;
+    return $c;
+}
+
 /**
  * 带签名的请求：每次调用都用一个新的 device_code（官方按设备绑定，固定值会被判为异常）
  * $signMap 只放参与签名的字段
  */
-function jn_signed_request($path, array $params, array $signMap, array $vers, $method = 'GET', $signDevice = true)
+function jn_signed_request($path, array $params, array $signMap, array $vers, $method = 'GET', $signDevice = true, $withKey = true)
 {
-    $dev = '[d]' . jn_uuid();
+    $dev = jn_device();
     $p = jn_pub();
     $p['device_code'] = $dev;
-    $p['_key'] = jn_key();
+    /* 登录/发码这类“还没登录”的请求不能带当前账号令牌，否则官方按“换绑设备/切号”处理，刚发的验证码会直接失效 */
+    $p['_key'] = $withKey ? jn_key() : '';
     foreach ($params as $k => $v) $p[$k] = $v;
 
     $sm = $signDevice ? array('device_code' => $dev) : array();
@@ -724,6 +751,22 @@ function jn_login($account, $password)
    2) /vcode/send/ANDROID/4.0  phone + bussiness_type + send_type + ticket + rand  → 发短信；
    3) /account/login/ANDROID/4.x  login_type=1、account=手机号、voice_code=短信码、password 留空。
    票据由官方服务端校验，所以第 1 步必须真人划一次，脚本过不去。 */
+
+/* 短信链路调试日志（不含令牌），排查“验证码失效”时看前后两次的 device/返回 */
+function jn_sms_log(array $one)
+{
+    $d = __DIR__ . '/data';
+    if (!is_dir($d)) @mkdir($d, 0775, true);
+    $f = $d . '/sms.log.json';
+    $all = is_readable($f) ? json_decode((string)@file_get_contents($f), true) : array();
+    if (!is_array($all)) $all = array();
+    $one['t'] = date('Y-m-d H:i:s');
+    $one['dev'] = jn_device();
+    $all[] = $one;
+    if (count($all) > 30) $all = array_slice($all, -30);
+    @file_put_contents($f, json_encode($all, JSON_UNESCAPED_UNICODE));
+}
+
 function jn_send_vcode($phone, $ticket, $randstr, $btype = '1', $sendType = '1')
 {
     $phone = trim((string)$phone);
@@ -742,6 +785,7 @@ function jn_send_vcode($phone, $ticket, $randstr, $btype = '1', $sendType = '1')
         array('phone', 'bussiness_type', 'send_type', 'ticket', 'rand'),
         array('4.0')
     );
+    jn_sms_log(array('stage' => 'send', 'account' => $phone, 'btype' => (string)$btype, 'res' => $r));
     if (isset($r['status']) && $r['status'] == 1) return $r;
     $msg = isset($r['msg']) ? (string)$r['msg'] : '';
     if ($msg === '') $msg = '发送失败，稍后再试';
@@ -757,13 +801,46 @@ function jn_login_vcode($account, $code)
     if (!preg_match('/^1\d{10}$/', $account)) return array('status' => '-1', 'msg' => '手机号格式不对');
     if (!preg_match('/^\d{4,8}$/', $code)) return array('status' => '-1', 'msg' => '短信验证码一般是 6 位数字');
 
-    $r = jn_signed_request(
-        'account/login',
-        array('account' => $account, 'login_type' => '1', 'password' => '', 'voice_code' => $code),
-        array('account', 'password', 'voice_code'),
-        array('4.2.4', '4.2.6')
-    );
-    if (isset($r['status']) && $r['status'] == 1 && !empty($r['_key'])) {
+    $detail = array();
+    $tryLogin = function ($vers, $extra = array()) use ($account, $code, &$detail) {
+        $params = array_merge(array(
+            'account' => $account,
+            'login_type' => '1',
+            'password' => '',
+            'voice_code' => $code,
+        ), $extra);
+        $r = jn_signed_request('account/login', $params, array('account', 'password', 'voice_code'), array($vers), 'GET', true, false);
+        jn_sms_log(array('stage' => 'login', 'vers' => $vers, 'extra' => $extra, 'res' => $r));
+        if (isset($r['status']) && $r['status'] == 1 && !empty($r['_key'])) return $r;
+        $detail[] = $vers . (empty($extra) ? '' : ('+' . implode(',', array_keys($extra)))) . '：' . (isset($r['msg']) ? $r['msg'] : '无返回');
+        return null;
+    };
+
+    /* 官方 4.4.x 走 account/login/ANDROID/4.2.6；4.2.4 作为兜底 */
+    $r = $tryLogin('4.2.6');
+    if (!$r) $r = $tryLogin('4.2.4');
+    /* 再兜一次：带上 bussiness_type，部分账号的验证码是按业务类型存的 */
+    if (!$r) $r = $tryLogin('4.2.6', array('bussiness_type' => '1'));
+    /* 最后兜一次：先用 vcode/verify 核实一遍短信码，再登录（找回密码那条链路就是这样） */
+    if (!$r) {
+        $vr = jn_signed_request(
+            'vcode/verify',
+            array('phone' => $account, 'bussiness_type' => '1', 'vcode' => $code),
+            array('phone', 'bussiness_type', 'vcode'),
+            array('4.0'),
+            'GET',
+            true,
+            false
+        );
+        jn_sms_log(array('stage' => 'verify', 'res' => $vr));
+        if (isset($vr['status']) && $vr['status'] == 1) {
+            $r = $tryLogin('4.2.6');
+        } else {
+            $detail[] = 'verify：' . (isset($vr['msg']) ? $vr['msg'] : '无返回');
+        }
+    }
+
+    if ($r) {
         $f = jn_user_fields($r);
         jn_set_user($r['_key'], (string)$f['uid'], $f['nick'] !== '' ? $f['nick'] : $account);
         $exp = time() + 86400 * 30;
@@ -774,9 +851,17 @@ function jn_login_vcode($account, $code)
         }
         return $r;
     }
-    $msg = isset($r['msg']) ? (string)$r['msg'] : '';
-    if ($msg === '' || $msg === '登录失败,请重新登录') $msg = '验证码不对或已过期，重新获取一条';
-    return array('status' => '-1', 'msg' => $msg, 'raw' => $r);
+
+    $last = end($detail);
+    $msg = '验证码不对或已过期，重新获取一条';
+    if (is_string($last)) {
+        if (strpos($last, '失效') !== false || strpos($last, '过期') !== false) {
+            $msg = '这条短信码已经失效了，点「重新获取」再来一条';
+        } elseif (strpos($last, '频繁') !== false || strpos($last, '过多') !== false) {
+            $msg = '验证码试错次数太多，等 5 分钟再登';
+        }
+    }
+    return array('status' => '-1', 'msg' => $msg, 'detail' => implode(' / ', $detail));
 }
 
 /* ---------------- 登录态自动续期（检测到未登录 → 用账号池里的当前账号自动重登） ---------------- */
