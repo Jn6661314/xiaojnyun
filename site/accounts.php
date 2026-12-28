@@ -81,7 +81,7 @@ $curId = jn_uid(); $curName = jn_name();
 <body>
 <div class="jn-wrap">
   <div class="jn-h1">账号管理</div>
-  <div class="jn-sub">批量登录 · 一键切换 · 密码加密只存本机</div>
+  <div class="jn-sub">批量登录 · 一键切换 · 密码加密只存本机 · <b>只对当前浏览器可见</b></div>
 
   <?php if ($msg !== ''): ?><?php echo jn_alert($msg, $msgType); ?><?php endif; ?>
 
