@@ -6,7 +6,7 @@
 
 ## 版本
 
-- 站点 / App：**v2.6.0**（2026-12-28）
+- 站点 / App：**v2.6.1**（2026-12-28）
 - 底座：小Jn云端版（171 个 PHP 页，一页未删）+ 葫芦侠3楼网页版二版前端；站点共 197 个 PHP 页
 - App 包名 `com.jn.hlxtool`，minSdk 21 / targetSdk 28，内置 PHP 8 服务，端口 8080
 - 页面实测：197 个 PHP 页在 MuMu 模拟器（Android 15 / x86_64）里带登录态逐页真实请求，**0 报错、0 空白、0 致命错误**
@@ -16,9 +16,15 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.6.0，含官方原生签名库，覆盖安装即可，离线可用 | https://github.com/Jn6661314/xiaojnyun/releases/download/v2.6.0/xiaojn-huluxia-v2.6.0.apk |
+| Android APK | v2.6.1，含官方原生签名库，覆盖安装即可，离线可用 | https://github.com/Jn6661314/xiaojnyun/releases/download/v2.6.1/xiaojn-huluxia-v2.6.1.apk |
 | 网页部署包 | 整站源码 zip（13MB，含资源） | https://aka.doubaocdn.com/s/UU6qzJ2tkT |
 | 上一版 APK | v2.4.6（保留备回） | https://aka.doubaocdn.com/s/sCUS7XmxUO |
+
+## v2.6.1 更新（账号池按浏览器隔离）
+- 账号池从全站唯一一份 `data/acc.php` 改为**每个浏览器一份** `data/acc_<设备哈希>.php`，设备标识来自首次访问下发的随机 cookie `jn_dev`（HttpOnly，10 年）。
+- 升级后第一个访问者会把旧公共池自动迁移到自己名下，旧文件改名 `acc.legacy.php` 备份。
+- 新增**可选站点访问口令**：建 `data/gate.php` 写 `<?php $JN_GATE = '口令';` 即启用，陌生人访问任何页都会先被 `gate.php` 拦下；不建则行为不变；本机 127.0.0.1 自动放行（APK 不受影响）。
+- 验证：两个独立 cookie 容器互看不到账号；口令守卫 302 → 验证 → 回车；197 页逐页探活无新增报错。
 
 ## v2.6.0 更新（选图上传 / 验证码登录 / 退出与删账号）
 - **相册选图**：WebView 补 WebChromeClient 的 onShowFileChooser；修掉 onActivityResult 里把 RESULT_OK 当取消的条件写反 bug。实测选图后计数 1/9、上传成功。
