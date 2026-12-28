@@ -6,7 +6,7 @@
 
 ## 版本
 
-- 站点 / App：**v2.6.3**（2026-12-28）
+- 站点 / App：**v2.6.4**（2026-12-28）
 - 底座：小Jn云端版（171 个 PHP 页，一页未删）+ 葫芦侠3楼网页版二版前端；站点共 197 个 PHP 页
 - App 包名 `com.jn.hlxtool`，minSdk 21 / targetSdk 28，内置 PHP 8 服务，端口 8080
 - 页面实测：197 个 PHP 页在 MuMu 模拟器（Android 15 / x86_64）里带登录态逐页真实请求，**0 报错、0 空白、0 致命错误**
@@ -16,9 +16,22 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.6.3，短信/语音验证码登录修复，含官方原生签名库 | https://aka.doubaocdn.com/s/dhTsSOcUfZ |
-| 网页部署包 | 整站源码 zip（12.9MB，含资源） | https://aka.doubaocdn.com/s/21VkCn0AMb |
-| 上一版 APK | v2.6.2（短信登录首版，验证码易失效） | https://aka.doubaocdn.com/s/HpwImAU9fX |
+| Android APK | v2.6.4，签到改官方新接口 + 原生签名（APK 内可签） | https://aka.doubaocdn.com/s/NtbHSnVuyO |
+| 网页部署包 | 整站源码 zip（12.9MB，含资源） | https://aka.doubaocdn.com/s/VzPaN7OXvh |
+| 上一版 APK | v2.6.3（短信/语音验证码登录修复） | https://aka.doubaocdn.com/s/dhTsSOcUfZ |
+
+## v2.6.4 更新（签到按官方新接口重造）
+
+- **现象**：点「开始签到」，进度只闪一下「已签到 1 个」就回滚成 0，等于什么都没签
+- **根因（今天实测出来的）**：官方 `/user/signin` 换了调用形状。旧的 `cid` 参数已作废，现在是 `cat_id` + `time`（毫秒时间戳）+ `sign` 三个必需参数，服务端严格校验：
+  - 缺 `cat_id` → `101 参数不能为空`；缺 `time` → `101`；缺 `sign` → `101`
+  - `sign` 不对 → `104 签到失败,参数异常`（旧代码就是卡在这里，所以本地先加 1 再回滚）
+  - `4.0` 版本 → `104 老版本签到通道已关闭，请到葫芦侠官网下载最新版本`
+  - `WEB/`、`IOS/` 路径全 404，只有 `ANDROID` 存在
+- **`sign` 是什么**：反编译官方 APK 得到——`sign = HlxRequestSign.ffb(把 {cat_id, time} 按 key 字典序拼成 "cat_id<id>time<ms>", seed)`，这个函数在官方原生库 `libhuluxia-lib.so` 里（`ffa/ffb/ffc/ffd` 全是 native，内部是一段自定义虚拟机，纯 PHP/JS 复刻不了）。所以纯网页端算不出合法签名
+- **修复**：`jn_signin()` 改成官方新形状 + 原生签名桥（APK 里的 `SignBridge`，`127.0.0.1:8130` → `HlxRequestSign.c().b(str)`），签名串和官方的 `Arrays.sort` + `key+value` 拼法逐字对齐；返回结果还加了十六进制校验，桥异常回 `ERR ...` 时不会被当成签名发出去
+- **网页版怎么处理**：浏览器里没有官方原生库，算不出来就等于必然失败，所以不再让它「闪一下 1 然后回滚」——签到页顶部直接给出说明、开始按钮收起、`signin.php?one=` 第一下就收掉整轮，`autosign.php` 也加了同样的闸门。网页版仍能正常读「今日已签到 / 连续 N 天」（`user/signin/detail` 不校验签名）。要签到就用 APK 打开这套页面点一次，秒签
+- **验收**：本版 APK 内含 `assets_build.txt = 2.6.4`；网页端 tool / signin / water / autosign / accounts / message / community / user 逐页真实请求 0 报错 0 空白
 
 ## v2.6.3 更新（验证码登录“已失效”修复）
 

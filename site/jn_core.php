@@ -978,17 +978,53 @@ function jn_keepalive()
 }
 
 /* 签到（单板块）：time 必须是毫秒，签名只覆盖 cat_id + time */
+/* 原生签名是否真的可用（结果必须是十六进制串；桥挂了会回 "ERR ..."） */
+function jn_native_sign_ok($str)
+{
+    $s = jn_native_sign($str);
+    if ($s === '' || stripos($s, 'ERR') === 0) return '';
+    return preg_match('/^[0-9a-fA-F]{8,128}$/', $s) ? $s : '';
+}
+
+/* 官方是否可用原生签名库（只有 APK 里才有；纯网页版没有） */
+function jn_can_sign()
+{
+    static $c = null;
+    if ($c === null) $c = (jn_native_sign_ok('jn_probe') !== '');
+    return $c;
+}
+
+/* 单板块签到。
+   2026-12-28 起官方 /user/signin 要求 cat_id + time(毫秒) + 原生签名
+   sign = HlxRequestSign(按字典序拼 cat_id+time)，这个 sign 只有官方 so 能算，
+   所以必须走 APK 里的签名桥（127.0.0.1:8130）；纯网页版只能拿到 -9。 */
 function jn_signin($catId = 0)
 {
-    $t = (int)(microtime(true) * 1000);
-    return jn_signed_request(
-        'user/signin',
-        array('cat_id' => $catId, 'time' => $t),
-        array('cat_id', 'time'),
-        array('4.2.4'),
-        'POST',
-        false
-    );
+    $catId = (int)$catId;
+    if ($catId <= 0) {
+        $cats = jn_cats_all();
+        $k = array_keys($cats);
+        $catId = !empty($k) ? (int)$k[0] : 2;
+    }
+    $t = (string) round(microtime(true) * 1000);
+    $sign = jn_native_sign_ok(jn_join_sorted(array('cat_id' => (string)$catId, 'time' => $t)));
+    if ($sign === '') {
+        /* 没有原生库：先按老参数碰一次（万一官方又放宽），再如实报错 */
+        $r = jn_signed_request('user/signin', array('cat_id' => $catId, 'time' => $t), array('cat_id', 'time'), array('4.2.4'), 'GET', false);
+        if (isset($r['status']) && $r['status'] == 1) return $r;
+        return array(
+            'status' => '-9', 'code' => -9,
+            'msg' => '官方签到接口现在必须带 App 原生签名，网页版算不出来；用 APK 打开这套页面点签到就能签',
+            'raw' => $r,
+        );
+    }
+    $p = jn_pub();
+    $p['device_code'] = jn_device();
+    $p['_key'] = jn_key();
+    $p['cat_id'] = (string)$catId;
+    $p['time'] = $t;
+    $p['sign'] = $sign;
+    return jn_curl(JN_HOST . '/user/signin/ANDROID/4.2.6?' . http_build_query($p));
 }
 
 /* 签到（全部板块：接口列表 ∪ 内置表） */
