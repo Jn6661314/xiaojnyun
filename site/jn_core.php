@@ -20,6 +20,69 @@ define('JN_UA', 'okhttp/3.12.0');
 
 require_once __DIR__ . '/jn_compat.php';
 
+/* ---------------- 设备隔离标识（每人一份账号池） ---------------- */
+function jn_dev_id()
+{
+    static $id = null;
+    if ($id !== null) return $id;
+    $c = isset($_COOKIE['jn_dev']) ? (string) $_COOKIE['jn_dev'] : '';
+    if (!preg_match('/^[a-f0-9]{32}$/', $c)) {
+        $c = bin2hex(random_bytes(16));
+        if (!headers_sent()) {
+            @setcookie('jn_dev', $c, array(
+                'expires' => time() + 86400 * 3650,
+                'path' => '/',
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ));
+        }
+        $_COOKIE['jn_dev'] = $c;
+    }
+    $id = $c;
+    return $id;
+}
+
+/* ---------------- 站点访问口令（可选：data/gate.php 里写 $JN_GATE='口令';） ---------------- */
+function jn_gate_pass()
+{
+    $f = __DIR__ . '/data/gate.php';
+    if (!is_readable($f)) return '';
+    $raw = (string) @file_get_contents($f);
+    if (preg_match('/\$JN_GATE\s*=\s*[\'"]([^\'"]+)[\'"]/', $raw, $m)) return $m[1];
+    return '';
+}
+
+function jn_gate_ok()
+{
+    $pass = jn_gate_pass();
+    if ($pass === '') return true;
+    $c = isset($_COOKIE['jn_gate']) ? (string) $_COOKIE['jn_gate'] : '';
+    return $c !== '' && hash_equals(hash_hmac('sha256', $pass, JN_SALT), $c);
+}
+
+function jn_gate_guard()
+{
+    if (jn_gate_ok()) return;
+    if (PHP_SAPI === 'cli') return;
+    $host = isset($_SERVER['HTTP_HOST']) ? strtolower((string) $_SERVER['HTTP_HOST']) : '';
+    if (strpos($host, '127.0.0.1') === 0 || strpos($host, 'localhost') === 0 || strpos($host, '[::1]') === 0) return; // APK 本机不设卡
+    $self = isset($_SERVER['SCRIPT_NAME']) ? basename((string) $_SERVER['SCRIPT_NAME']) : '';
+    if ($self === 'gate.php') return;
+    $method = isset($_SERVER['REQUEST_METHOD']) ? strtoupper((string) $_SERVER['REQUEST_METHOD']) : 'GET';
+    if ($method !== 'GET' || in_array($self, array('upl.php', 'verifycode.php'), true)) {
+        header('Content-Type: application/json; charset=utf-8');
+        http_response_code(403);
+        echo json_encode(array('ok' => 0, 'status' => '-1', 'msg' => '本站已设置访问口令，请先在网页端通过口令验证'), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $r = isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '/';
+    header('Location: gate.php?r=' . urlencode($r));
+    exit;
+}
+
+jn_dev_id();   // 尽早下发，避免输出后再 setcookie 失败
+jn_gate_guard();
+
 /* ---------------- 登录态归一（老页面只认 GET/POST 参数，这里用 cookie 兜底） ---------------- */
 function jn_auth_bridge_keepalive()
 {
@@ -819,7 +882,23 @@ function jn_acc_file()
 {
     $dir = __DIR__ . '/data';
     if (!is_dir($dir)) @mkdir($dir, 0775, true);
-    return $dir . '/acc.php';
+    $tag = substr(hash_hmac('sha256', jn_dev_id(), JN_SALT), 0, 16);
+    $f = $dir . '/acc_' . $tag . '.php';
+    if (!file_exists($f)) jn_acc_migrate($dir, $f);
+    return $f;
+}
+
+/* 老版本的公共池（data/acc.php）在第一次被访问时迁到当前浏览器名下，之后改名为 acc.legacy.php 备份 */
+function jn_acc_migrate($dir, $target)
+{
+    $legacy = $dir . '/acc.php';
+    if (!file_exists($legacy)) return;
+    $raw = (string) @file_get_contents($legacy);
+    $p = strpos($raw, "\n");
+    $body = $p === false ? '' : substr($raw, $p + 1);
+    $j = json_decode($body, true);
+    if (is_array($j) && $j) @file_put_contents($target, "<?php exit; ?>\n" . json_encode($j, JSON_UNESCAPED_UNICODE));
+    @rename($legacy, $dir . '/acc.legacy.php');
 }
 
 function jn_acc_crypt($s, $dec = false)

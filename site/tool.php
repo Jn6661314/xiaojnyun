@@ -112,7 +112,7 @@ $tiles = array(
     </div>
   </div>
 
-  <div style="text-align:center;margin-top:18px" class="jn-note">小Jn 融合版 v2.6.0 · 本地运行 · 账号信息只存在本机</div>
+  <div style="text-align:center;margin-top:18px" class="jn-note">小Jn 融合版 v2.6.1 · 本地运行 · 账号信息只存在本机</div>
 </div>
 </body>
 </html>
