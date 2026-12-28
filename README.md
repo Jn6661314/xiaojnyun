@@ -16,8 +16,8 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.6.2，短信验证码登录 + 签到状态同步，含官方原生签名库 | https://aka.doubaocdn.com/s/NesUtJtBP8 |
-| 网页部署包 | 整站源码 zip（12.8MB，含资源） | https://aka.doubaocdn.com/s/D9uD2L8lbN |
+| Android APK | v2.6.2，短信验证码登录 + 签到状态同步，含官方原生签名库 | https://aka.doubaocdn.com/s/HpwImAU9fX |
+| 网页部署包 | 整站源码 zip（12.8MB，含资源） | https://aka.doubaocdn.com/s/7B1Rvr3JsV |
 | 上一版 APK | v2.6.1（按浏览器隔离账号池） | https://aka.doubaocdn.com/s/SG0mhjHfh2 |
 
 ## v2.6.2 更新（短信验证码登录 / 签到状态同步 / 水帖一键发布）
