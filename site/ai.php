@@ -79,7 +79,7 @@ $styles = array('日常', '游戏吐槽', '校园', '吃饭', '通勤', '熬夜'
     </form>
     <form method="post" style="margin-top:10px">
       <input type="hidden" name="act" value="clear">
-      <button class="jn-btn ghost sm" type="submit" onclick="return confirm('清除本机保存的 AI 地址与 Key？')">清除本机配置</button>
+      <button class="jn-btn ghost sm" type="submit" onclick="return jnConfirmSubmit(event,this,'清除本机保存的 AI 地址与 Key？')">清除本机配置</button>
     </form>
     <div class="ai-tip">
       Key 只保存在本机 <code>data/ai.json</code>（权限 600），不上传、不外发；公共网站上部署时建议不用，或改用只读的临时 Key。<br>

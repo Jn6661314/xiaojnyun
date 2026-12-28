@@ -5,6 +5,10 @@ require_once __DIR__ . '/ui.php';
 $ready  = jn_native_ready();
 $logged = jn_logged();
 $cats   = function_exists('jn_cats_all') ? jn_cats_all() : array();
+/* 默认发到「泳池」的日常帖，不再默认选软件区（之前默认 43 软件，容易把工具推广帖发出去被判违规） */
+$defCat = 0;
+foreach ($cats as $cid => $cname) { if (trim((string)$cname) === '泳池') { $defCat = (int)$cid; break; } }
+if ($defCat <= 0) $defCat = 2;
 $result = null;
 $ok     = false;
 
@@ -70,9 +74,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['act']) && $_POST['act
         <div class="np-lab" style="margin-top:0">板块</div>
         <select class="np-in" name="cat_id">
           <?php foreach ($cats as $cid => $cname): ?>
-            <option value="<?php echo (int)$cid; ?>"<?php echo (int)$cid === 43 ? ' selected' : ''; ?>><?php echo htmlspecialchars($cname, ENT_QUOTES, 'UTF-8'); ?></option>
+            <option value="<?php echo (int)$cid; ?>"<?php echo (int)$cid === $defCat ? ' selected' : ''; ?>><?php echo htmlspecialchars($cname, ENT_QUOTES, 'UTF-8'); ?></option>
           <?php endforeach; ?>
-          <?php if (!$cats): ?><option value="43">软件</option><?php endif; ?>
+          <?php if (!$cats): ?><option value="<?php echo (int)$defCat; ?>">泳池</option><?php endif; ?>
         </select>
       </div>
       <div style="flex:1">

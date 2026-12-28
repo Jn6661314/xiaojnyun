@@ -3,22 +3,39 @@ require_once __DIR__ . '/jn_core.php';
 require_once __DIR__ . '/ui.php';
 
 $tab = isset($_GET['tab']) ? $_GET['tab'] : 'reply';
-$typeMap = array('reply' => '2', 'system' => '1', 'praise' => '3');
-$typeId = isset($typeMap[$tab]) ? $typeMap[$tab] : '2';
+if (!in_array($tab, array('reply', 'system', 'praise'), true)) $tab = 'reply';
 
-$err = ''; $datas = array();
+/* 实测（官方 4.4.1.8 接口 message/new/list）：
+   type_id=1 → contentType 101 系统通知
+   type_id=2/3/4 → 恒为空，回复并不在这里
+   type_id=8 → 201「赞了你的评论」+ 206「@了你 / 回复你」（内容里带 remindUsers、post）
+   所以「回复我的」取 type_id=8 里的 206（以及带 @ 提醒的条目），
+   「赞与关注」取同一批里的 201。以前把 reply 写成 type_id=2，接口成功但 0 条，页面就成了空白。 */
+$err = ''; $datas = array(); $total = 0;
 if (!jn_logged()) {
     $err = '未登录';
 } else {
-    $r = jn_api('message/new/list', array('type_id' => $typeId, 'start' => '0', 'count' => '40'));
+    $typeId = $tab === 'system' ? '1' : '8';
+    $r = jn_api('message/new/list', array('type_id' => $typeId, 'start' => '0', 'count' => '60'));
     if (isset($r['status']) && $r['status'] == 1) {
         $all = isset($r['datas']) ? $r['datas'] : array();
-        /* 接口会忽略 type_id 时按 contentType 再筛：101=系统通知 */
-        $f = array();
+        $total = count($all);
+        $seen = array(); $f = array();
         foreach ($all as $d) {
             $ct = isset($d['contentType']) ? (int)$d['contentType'] : 0;
-            if ($tab === 'system' && $ct === 101) $f[] = $d;
-            if ($tab !== 'system' && $ct !== 101) $f[] = $d;
+            $c = isset($d['content']) ? $d['content'] : array();
+            if ($tab === 'system') {
+                if ($ct !== 101) continue;
+            } elseif ($tab === 'reply') {
+                $isReply = ($ct === 206) || !empty($c['remindUsers']) || !empty($c['refComment']);
+                if (!$isReply) continue;
+            } else {
+                if ($ct !== 201) continue;
+            }
+            $k = (isset($d['createTime']) ? $d['createTime'] : '') . '_' . (isset($c['commentID']) ? $c['commentID'] : mt_rand());
+            if (isset($seen[$k])) continue;
+            $seen[$k] = 1;
+            $f[] = $d;
         }
         $datas = $f;
     } else {
@@ -67,7 +84,8 @@ function jn_m_text($d)
     <?php endif; ?>
   <?php elseif (!$datas): ?>
     <div class="jn-card">
-      <div class="jn-empty"><?php echo $tab === 'system' ? '没有系统通知' : ($tab === 'reply' ? '暂时没有新的回复消息' : '暂时没有新的赞或关注'); ?></div>
+      <div class="jn-empty"><?php echo $tab === 'system' ? '没有系统通知' : ($tab === 'reply' ? '接口这次没有返回 @我/回复 类消息' : '暂时没有新的赞或关注'); ?></div>
+        <?php if ($total > 0 && $tab !== 'system'): ?><div class="jn-note" style="margin-top:10px;text-align:center">本分类共拉到 <?php echo (int)$total; ?> 条消息，但都不属于这一栏；换个标签看看</div><?php endif; ?>
     </div>
   <?php else: ?>
     <div class="jn-card tight">

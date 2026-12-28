@@ -13,7 +13,11 @@ if (jn_logged() && !isset($_GET['force'])) {
 }
 
 $err = '';
+if (session_status() !== PHP_SESSION_ACTIVE) { @session_start(); }
 $mode = isset($_POST['mode']) ? $_POST['mode'] : 'pwd';
+$tab = isset($_GET['tab']) ? $_GET['tab'] : 'pwd';
+if ($mode === 'captcha') $tab = 'captcha';
+if (!in_array($tab, array('pwd', 'captcha'), true)) $tab = 'pwd';
 $saved = jn_acc_all();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mode === 'pwd') {
@@ -22,6 +26,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mode === 'pwd') {
     if ($acc === '' || $pwd === '') {
         $err = '请填写手机号和密码';
     } else {
+        $r = jn_login($acc, $pwd);
+        if (isset($r['status']) && $r['status'] == 1 && !empty($r['_key'])) {
+            $f = jn_user_fields($r);
+            if (!empty($_POST['remember'])) {
+                jn_acc_save($acc, $pwd, array('uid' => $f['uid'], 'nick' => $f['nick'] !== '' ? $f['nick'] : $acc, 'level' => $f['level']));
+            }
+            header('Location: ./tool.php');
+            exit;
+        }
+        $err = isset($r['msg']) ? $r['msg'] : '';
+        if ($err === '' || $err === null) $err = '登录失败（官方返回异常）';
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mode === 'captcha') {
+    $acc = trim($_POST['account']);
+    $pwd = trim($_POST['password']);
+    $code = isset($_POST['code']) ? strtoupper(trim($_POST['code'])) : '';
+    $sc = isset($_SESSION['verifycode']) ? strtoupper(trim($_SESSION['verifycode'])) : '';
+    if ($acc === '' || $pwd === '') {
+        $err = '请填写手机号和密码';
+    } elseif ($sc === '') {
+        $err = '验证码已过期，点一下图片换一张再填';
+    } elseif ($code === '' || $code !== $sc) {
+        $err = '验证码不对，换一张图片再试';
+    } else {
+        unset($_SESSION['verifycode']);
         $r = jn_login($acc, $pwd);
         if (isset($r['status']) && $r['status'] == 1 && !empty($r['_key'])) {
             $f = jn_user_fields($r);
@@ -57,9 +88,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mode === 'pwd') {
 
   <div class="jn-card">
     <div class="jn-row" style="gap:7px;margin-bottom:14px">
-      <a class="jn-btn sm" href="./login.php?force=1" style="flex:1">密码登录</a>
+      <a class="jn-btn sm <?php echo $tab === 'pwd' ? '' : 'ghost'; ?>" href="./login.php?force=1&tab=pwd" style="flex:1">密码登录</a>
+      <a class="jn-btn sm <?php echo $tab === 'captcha' ? '' : 'ghost'; ?>" href="./login.php?force=1&tab=captcha" style="flex:1">验证码登录</a>
       <a class="jn-btn sm ghost" href="javascript:void(0)" onclick="jnSliderLogin()" style="flex:1">滑块登录</a>
     </div>
+
+    <?php if ($tab === 'captcha'): ?>
+    <form method="post">
+      <input type="hidden" name="mode" value="captcha">
+      <div class="jn-field">
+        <label>手机号 / 账号</label>
+        <input type="tel" name="account" inputmode="numeric" autocomplete="username" placeholder="请输入手机号"
+          value="<?php echo isset($_POST['account']) ? htmlspecialchars($_POST['account'], ENT_QUOTES, 'UTF-8') : ''; ?>">
+      </div>
+      <div class="jn-field">
+        <label>密码</label>
+        <input type="password" name="password" autocomplete="current-password" placeholder="请输入葫芦侠密码">
+      </div>
+      <div class="jn-field">
+        <label>图片验证码</label>
+        <div style="display:flex;gap:9px;align-items:center">
+          <input type="text" name="code" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="右边图里的 4 位数字" style="flex:1;min-width:0">
+          <img id="jnCode" src="./verifycode.php?t=<?php echo time(); ?>" alt="验证码"
+               onclick="this.src='./verifycode.php?t='+Date.now()"
+               style="height:44px;width:auto;min-width:106px;border-radius:10px;border:1px solid #2b3a4d;background:#fff;cursor:pointer">
+        </div>
+        <div class="jn-note" style="margin-top:6px">看不清就点图片换一张；填错只是验证码过期，不影响账号</div>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-size:13px;color:var(--tx2)">
+        <input type="checkbox" name="remember" value="1" checked style="width:17px;height:17px;accent-color:#3f8cff">
+        保存到本机账号池（可在「账号管理」里一键切换）
+      </label>
+      <button class="jn-btn block" type="submit" style="margin-top:16px;padding:13px">验证码登录</button>
+    </form>
+    <?php else: ?>
 
     <form method="post">
       <input type="hidden" name="mode" value="pwd">
@@ -78,6 +140,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mode === 'pwd') {
       </label>
       <button class="jn-btn block" type="submit" style="margin-top:16px;padding:13px">登录</button>
     </form>
+    <?php endif; ?>
 
     <?php if ($err !== ''): ?><?php echo jn_alert($err, 'err'); ?><?php endif; ?>
 

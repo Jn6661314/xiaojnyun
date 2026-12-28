@@ -542,7 +542,9 @@ function jn_set_user($key, $uid, $name)
 
 function jn_logout()
 {
-    foreach (array('ekey', '_key', 'uid', 'name') as $k) {
+    /* 老页面还会读 'key' / 'phone' / 'hulu' 这些 cookie，
+       只清 ekey/_key 的话 jn_logged() 仍为真，退出后又被弹回 tool.php，看上去就是“点了没反应” */
+    foreach (array('ekey', '_key', 'key', 'uid', 'name', 'phone', 'hulu') as $k) {
         setcookie($k, '', time() - 3600, '/');
         unset($_COOKIE[$k]);
     }
@@ -1048,14 +1050,86 @@ html.jn-lt .mdui-appbar,html.jn-lt .mdui-appbar-fixed{
 HTML;
 }
 
+/* 自绘确认框：Android WebView 没有 WebChromeClient 时原生 confirm() 恒返回 false，
+   随便一个「退出」「删除」点下去都像没反应。这里把所有 confirm 换成自己的弹窗，
+   并把 alert 也接过来，避免老页面点不动。 */
+function jn_confirm_js()
+{
+    return <<<'HTML'
+<script id="jn-confirm">/* __JNCONFIRM */
+(function(){
+ if (window.__jnConfirm) return; window.__jnConfirm = 1;
+ var lastEl = null, box = null;
+ document.addEventListener('click', function(e){ if (box && box.contains && box.contains(e.target)) return; lastEl = e.target; }, true);
+ function close(){ if (box && box.parentNode) box.parentNode.removeChild(box); box = null; }
+ function build(msg, onOk, okText){
+   close();
+   var mask = document.createElement('div');
+   mask.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:99998;background:rgba(4,7,11,.62);display:flex;align-items:center;justify-content:center;padding:24px';
+   var card = document.createElement('div');
+   card.style.cssText = 'width:100%;max-width:330px;border-radius:18px;padding:20px 18px 14px;background:linear-gradient(160deg,rgba(30,41,56,.99),rgba(15,21,29,.99));border:1px solid #2b3a4d;box-shadow:0 18px 50px rgba(0,0,0,.55);color:#e8eef7';
+   var p = document.createElement('div');
+   p.style.cssText = 'font-size:14px;line-height:1.6;margin-bottom:16px;word-break:break-word';
+   p.textContent = String(msg || '');
+   var row = document.createElement('div');
+   row.style.cssText = 'display:flex;gap:9px';
+   var no = document.createElement('button');
+   no.type = 'button'; no.textContent = onOk ? '取消' : '知道了';
+   no.style.cssText = 'flex:1;padding:11px 0;border-radius:12px;border:1px solid #2b3a4d;background:transparent;color:#9fb3c8;font-size:14px';
+   no.onclick = function(){ close(); };
+   row.appendChild(no);
+   if (onOk) {
+     var yes = document.createElement('button');
+     yes.type = 'button'; yes.textContent = okText || '确定';
+     yes.style.cssText = 'flex:1;padding:11px 0;border-radius:12px;border:0;background:linear-gradient(150deg,#3f8cff,#2b6bdd);color:#fff;font-size:14px;font-weight:600';
+     yes.onclick = function(){ close(); try { onOk(); } catch (e) {} };
+     row.appendChild(yes);
+   }
+   card.appendChild(p); card.appendChild(row);
+   mask.appendChild(card);
+   mask.addEventListener('click', function(e){ if (e.target === mask) close(); });
+   document.body.appendChild(mask); box = mask;
+ }
+ function go(el){
+   if (!el) return;
+   var a = el.closest ? el.closest('a[href]') : null;
+   if (a) {
+     var h = a.getAttribute('href');
+     if (h && h.indexOf('javascript:') !== 0 && h !== '#') { location.href = h; return; }
+   }
+ }
+ window.jnConfirm = function(ev, el, msg){
+   if (ev && ev.preventDefault) ev.preventDefault();
+   build(msg, function(){ go(el || lastEl); });
+   return false;
+ };
+ window.jnConfirmSubmit = function(ev, el, msg){
+   if (ev && ev.preventDefault) ev.preventDefault();
+   build(msg, function(){ if (el && el.form) el.form.submit(); });
+   return false;
+ };
+ window.confirm = function(msg){ build(msg, function(){ go(lastEl); }); return false; };
+ window.alert = function(msg){ build(msg, null); };
+})();
+</script>
+HTML;
+}
+
 function jn_inject_ui($html)
 {
     /* JSON / 下载类响应不注入任何前端垫片，避免污染接口返回 */
     $hs = function_exists('headers_list') ? implode(',', headers_list()) : '';
     if ($hs !== '' && (stripos($hs, 'application/json') !== false || stripos($hs, 'attachment') !== false)) return $html;
+    /* 只有 HTML 页面才注入：验证码的 SVG、图片、下载等非 HTML 响应一律原样返回，
+       否则 <img src="verifycode.php"> 拿到的会是一段 <script>，验证码显示不出来 */
+    if ($hs !== '' && stripos($hs, 'content-type') !== false && stripos($hs, 'text/html') === false) return $html;
     if (stripos($html, 'id="jn-bg"') === false && stripos($html, '<html') !== false) {
         if (preg_match('/<head[^>]*>/i', $html)) $html = preg_replace('/<head[^>]*>/i', '$0' . jn_bg_css(), $html, 1);
         else $html = jn_bg_css() . $html;
+    }
+    if (stripos($html, '__JNCONFIRM') === false && stripos($html, '<html') !== false) {
+        if (stripos($html, '</body>') !== false) $html = preg_replace('/<\/body>/i', jn_confirm_js() . '</body>', $html, 1);
+        else $html .= jn_confirm_js();
     }
     if (stripos($html, '__JNSHIM') === false) {
         if (preg_match('/<head[^>]*>/i', $html)) $html = preg_replace('/<head[^>]*>/i', '$0' . jn_shim(), $html, 1);
