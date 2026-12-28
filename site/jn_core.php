@@ -572,7 +572,10 @@ function jn_sign_official($uid = null, $force = false)
         $t = json_decode((string)@file_get_contents($f), true);
         if (is_array($t)) $all = $t;
     }
-    if (!$force && isset($all[$uid]) && is_array($all[$uid]) && (time() - (int)$all[$uid]['ts']) < 120) {
+    $today = date('Y-m-d');
+    if (!$force && isset($all[$uid]) && is_array($all[$uid])
+        && isset($all[$uid]['d']) && $all[$uid]['d'] === $today
+        && (time() - (int)$all[$uid]['ts']) < 120) {
         $c = $all[$uid];
         $c['signed'] = !empty($c['signed']);
         return $c;
@@ -581,6 +584,7 @@ function jn_sign_official($uid = null, $force = false)
     $r = jn_signed_request('user/signin/detail', array(), array(), array('4.0'));
     $out = $def;
     $out['ts'] = time();
+    $out['d'] = $today;
     if (isset($r['status']) && $r['status'] == 1 && !empty($r['thisDay']) && is_array($r['thisDay'])) {
         $today = isset($r['thisDay'][$day - 1]) ? (int)$r['thisDay'][$day - 1] : 0;
         /* 1 = 已签，0 = 未签，2 = 还没到的日子 */
@@ -591,9 +595,11 @@ function jn_sign_official($uid = null, $force = false)
         /* 未登录 / 令牌失效时不要缓存成“未签”，免得把已签状态盖掉 */
         return $def;
     } else {
-        /* 接口异常：回落到本地记录 */
+        /* 接口异常：只用本地记录兜底，且不写缓存（否则一次网络抖动会把“已签”盖成“未签”） */
         $s = jn_sign_state($uid);
         $out['signed'] = ($s['date'] === date('Y-m-d'));
+        $out['ts'] = 0;
+        return $out;
     }
     $all[$uid] = $out;
     @file_put_contents($f, json_encode($all, JSON_UNESCAPED_UNICODE));
@@ -618,7 +624,7 @@ function jn_sign_already($key = null, $uid = null)
     $_COOKIE['_key'] = $key;
     $u = ($uid === null) ? '' : (string)$uid;
     if ($u !== '') $_COOKIE['uid'] = $u;
-    $st = jn_sign_official($u !== '' ? $u : null, true);
+    $st = jn_sign_official($u !== '' ? $u : null);
     if ($oldE === null) unset($_COOKIE['ekey'], $_COOKIE['_key']); else { $_COOKIE['ekey'] = $oldE; $_COOKIE['_key'] = $oldE; }
     if ($oldU === null) unset($_COOKIE['uid']); else $_COOKIE['uid'] = $oldU;
     return !empty($st['signed']);
