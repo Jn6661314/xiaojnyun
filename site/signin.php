@@ -29,6 +29,12 @@ if (isset($_GET['one'])) {
     if ($ok) {
         jn_sign_mark(jn_uid(), $cid);   /* 接口不返回状态时，主页靠这条记录判断今日已签 */
     }
+    /* -9：网页版没有官方原生签名库，接口必定拒；整轮直接收掉，别一个个刷 */
+    if (isset($r['status']) && $r['status'] == '-9') {
+        echo json_encode(array('ok' => false, 'need_app' => true, 'msg' => '官方签到接口现在要求 App 原生签名，网页版签不了',
+            'cid' => $cid, 'signed_today' => jn_signed_today(jn_uid()), 'days' => 0));
+        exit;
+    }
     $st2 = $ok ? jn_sign_official(jn_uid(), true) : array();   /* 签完立刻回问官方，把“今日已签”写实 */
     echo json_encode(array('ok' => $ok, 'already' => $already, 'msg' => $msg, 'cid' => $cid,
         'signed_today' => jn_signed_today(jn_uid()),
@@ -86,7 +92,18 @@ if (jn_logged()) $signSt = jn_sign_official();
   </div>
   <?php endif; ?>
 
-  <div class="jn-card tight"<?php echo !empty($signSt['signed']) ? ' style="display:none"' : ''; ?>>
+  <?php if (!jn_can_sign()): ?>
+  <div class="jn-card tight" style="border-color:#5c3a24;background:#1d140e">
+    <div class="jn-card-t" style="color:#ffb066">网页版签到受官方限制</div>
+    <div class="jn-note" style="margin-top:6px">2026-12-28 起，葫芦侠签到接口改成必须带「App 原生签名」（参数 <b>cat_id + time + sign</b>，sign 只能由官方 App 内的原生库算出）。纯网页跑不算这个签名，服务器一律回<b>参数异常</b>。</div>
+    <div class="jn-note" style="margin-top:6px">想签到：用 <b>小Jn 葫芦侠 APK</b> 打开这套页面（APK 里带了签名库），点开始即可秒签；或直接用官方 App 签。</div>
+    <div class="jn-row" style="margin-top:10px">
+      <a class="jn-btn sm ghost" href="./tool.php"><?php echo jn_icon('home', 15); ?>返回面板</a>
+    </div>
+  </div>
+  <?php endif; ?>
+
+  <div class="jn-card tight"<?php echo (!empty($signSt['signed']) || !jn_can_sign()) ? ' style="display:none"' : ''; ?>>
     <div class="jn-row" style="justify-content:space-between">
       <div style="font-size:13px;color:var(--tx2)" id="hint">准备就绪，点开始后逐个签到</div>
       <div class="jn-badge" id="cnt">0 / <?php echo count($cats); ?></div>
@@ -249,6 +266,14 @@ function step() {
     .then(function (r) { return r.json(); })
     .then(function (j) {
       clearTimeout(slowTimer);
+      if (j.need_app) {
+        addLog('签到', false, '官方要求 App 原生签名，网页版签不了 —— 请用 APK 点签到');
+        el('hint').textContent = '网页版签不了：官方接口现在必须原生签名';
+        el('sum').textContent = '受限 · 请用 APK 签到';
+        el('sum').style.color = '#e0a33a';
+        stopFlag = true; finish();
+        return;
+      }
       if (j.ok) okN++; else failN++;
       /* 官方说今日已签：直接把整轮收掉，不要继续一个个刷接口 */
       if (j.signed_today) {

@@ -31,6 +31,12 @@ if($cats!=null){
 echo '<script>window.alert("登录过期，请返回主页面重新登录");</script>';
 }
 
+/* 官方签到接口要求原生签名：纯网页没有签名库，逐个打只会全报参数异常 */
+if (!jn_can_sign()) {
+    echo '<div style="font-size:16px;line-height:1.8">官方签到接口现在必须带 App 原生签名（cat_id + time + sign），网页版算不出来。<br>请用「小Jn 葫芦侠 APK」打开本页点签到，或用官方 App 签到。<br><a href="/tool.php">返回面板</a></div>';
+    exit;
+}
+
 /* 今天已经签过：别再一个一个板块打接口 */
 if (jn_sign_already()) {
     echo '<div style="font-size:16px;line-height:1.8">今天已经签到过了，不用重复签。<br><a href="/tool.php">返回面板</a></div>';
