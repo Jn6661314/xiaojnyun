@@ -68,6 +68,12 @@ echo $msg=$returnJson["msg"];
 $key=$returnJson["_key"];
 $uid=$returnJson["user"]["userID"];
 
+/* 这个账号今天签过了就别再签一遍 */
+if (jn_sign_already($key, $uid)) {
+    echo "今天已经签到过了，不用重复签";
+    exit;
+}
+
 
 
 

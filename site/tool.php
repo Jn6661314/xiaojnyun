@@ -14,7 +14,9 @@ if (jn_logged()) {
         $intg = $f['integral'];
         $exp  = $f['experience'];
         $ava  = $f['avatar'];
-        $sign = !empty($f['isSign']) ? 1 : (jn_signed_today(jn_uid()) ? 1 : 0);
+        /* user/info 没有 isSign 字段，签到状态以官方 signin/detail 为准 */
+        $sign = jn_signed_today(jn_uid()) ? 1 : 0;
+        if ($sign) { $signDays = jn_sign_official(); }
     }
 }
 $cats = jn_cats_all();
@@ -61,7 +63,7 @@ $tiles = array(
         </div>
         <div style="min-width:0">
           <div class="jn-name"><?php echo htmlspecialchars($nick, ENT_QUOTES, 'UTF-8'); ?></div>
-          <div class="jn-meta">UID <?php echo $uid; ?> · Lv.<?php echo $lv; ?> · <?php echo $sign ? '今日已签到' : '今日未签到'; ?></div>
+          <div class="jn-meta">UID <?php echo $uid; ?> · Lv.<?php echo $lv; ?> · <?php echo $sign ? ('今日已签到' . (isset($signDays['days']) && $signDays['days'] ? ' · 连续 ' . (int)$signDays['days'] . ' 天' : '')) : '今日未签到'; ?></div>
         </div>
       </div>
       <div class="jn-stats">
@@ -112,7 +114,7 @@ $tiles = array(
     </div>
   </div>
 
-  <div style="text-align:center;margin-top:18px" class="jn-note">小Jn 融合版 v2.6.1 · 本地运行 · 账号信息只存在本机</div>
+  <div style="text-align:center;margin-top:18px" class="jn-note">小Jn 融合版 v2.6.2 · 本地运行 · 账号信息只存在本机</div>
 </div>
 </body>
 </html>

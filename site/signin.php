@@ -2,6 +2,12 @@
 require_once __DIR__ . '/jn_core.php';
 require_once __DIR__ . '/ui.php';
 
+if (isset($_GET['refresh'])) {
+    if (jn_logged()) jn_sign_official(null, true);
+    header('Location: ./signin.php');
+    exit;
+}
+
 /* 单板块签到（前端逐个调用，避免整页卡死） */
 if (isset($_GET['one'])) {
     header('Content-Type: application/json; charset=utf-8');
@@ -9,13 +15,24 @@ if (isset($_GET['one'])) {
         echo json_encode(array('ok' => false, 'msg' => '未登录')); exit;
     }
     $cid = (int) $_GET['one'];
+    /* 葫芦侠签到是「每天一次」而不是每板块一次：官方已经签过就别再打接口了 */
+    $st = jn_sign_official(jn_uid(), !empty($_GET['force']));
+    if (!empty($st['signed'])) {
+        echo json_encode(array('ok' => true, 'already' => true, 'msg' => '今天已经签过了', 'cid' => $cid, 'signed_today' => true, 'days' => $st['days']));
+        exit;
+    }
     $r = jn_signin($cid);
     $msg = isset($r['msg']) ? trim((string)$r['msg']) : '';
     /* 今天已经签过的板块，官方会直接拒；这不算失败，按“已签过”展示 */
     $already = ($msg !== '' && (mb_strpos($msg, '已签') !== false || mb_strpos($msg, '签过') !== false || mb_strpos($msg, '重复') !== false));
     $ok = (isset($r['status']) && $r['status'] == 1) || $already;
-    if ($ok) jn_sign_mark(jn_uid(), $cid);   /* 接口不返回状态时，主页靠这条记录判断今日已签 */
-    echo json_encode(array('ok' => $ok, 'already' => $already, 'msg' => $msg, 'cid' => $cid, 'signed_today' => jn_signed_today(jn_uid())));
+    if ($ok) {
+        jn_sign_mark(jn_uid(), $cid);   /* 接口不返回状态时，主页靠这条记录判断今日已签 */
+    }
+    $st2 = $ok ? jn_sign_official(jn_uid(), true) : array();   /* 签完立刻回问官方，把“今日已签”写实 */
+    echo json_encode(array('ok' => $ok, 'already' => $already, 'msg' => $msg, 'cid' => $cid,
+        'signed_today' => jn_signed_today(jn_uid()),
+        'days' => isset($st2['days']) ? (int)$st2['days'] : 0));
     exit;
 }
 
@@ -25,6 +42,8 @@ foreach ($cats as $__k => $__v) {
     $__t = trim((string)$__v);
     if (preg_match('/^(3楼|三楼)?活动$/u', $__t) || intval($__k) === 94 || intval($__k) === 33) unset($cats[$__k]);
 }
+$signSt = array('signed' => false, 'days' => 0);
+if (jn_logged()) $signSt = jn_sign_official();
 ?>
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -53,7 +72,21 @@ foreach ($cats as $__k => $__v) {
     </div>
   <?php else: ?>
 
-  <div class="jn-card tight">
+  <?php if (!empty($signSt['signed'])): ?>
+  <div class="jn-card tight" style="border-color:#245c3c;background:#0e1d16">
+    <div class="jn-row" style="gap:9px;align-items:center">
+      <span class="jn-badge g">今日已签到</span>
+      <span style="font-size:13px;color:#9fe0b8">连续 <?php echo (int)$signSt['days']; ?> 天，明天 0 点之后才算新的一天</span>
+    </div>
+    <div class="jn-note" style="margin-top:8px">葫芦侠的签到是「每天一次」，已经签过就不会再签一次，也不会重复占次数。想再确认可以点下面的按钮问一次官方。</div>
+    <div class="jn-row" style="margin-top:10px">
+      <a class="jn-btn sm ghost" href="./signin.php?refresh=1"><?php echo jn_icon('signin', 15); ?>重新查一次</a>
+      <a class="jn-btn sm ghost" href="./tool.php">返回面板</a>
+    </div>
+  </div>
+  <?php endif; ?>
+
+  <div class="jn-card tight"<?php echo !empty($signSt['signed']) ? ' style="display:none"' : ''; ?>>
     <div class="jn-row" style="justify-content:space-between">
       <div style="font-size:13px;color:var(--tx2)" id="hint">准备就绪，点开始后逐个签到</div>
       <div class="jn-badge" id="cnt">0 / <?php echo count($cats); ?></div>
@@ -105,6 +138,7 @@ foreach ($cats as $__cid => $__nm) {
 }
 echo json_encode($__cats, JSON_UNESCAPED_UNICODE);
 ?>;
+var SIGNED_TODAY = <?php echo !empty($signSt['signed']) ? 'true' : 'false'; ?>;
 var okN = 0, failN = 0, stopFlag = false, idx = 0, running = false;
 var goBtn = document.getElementById('go'), goHTML = goBtn ? goBtn.innerHTML : '';
 
@@ -139,6 +173,7 @@ function stopAll() {
 }
 function runAll() {
   if (running) return;
+  if (SIGNED_TODAY) { el('hint').textContent = '今天已经签过了，不用再签一次'; return; }
   if (!CATS.length) { el('hint').textContent = '没有读到板块列表，请返回重进本页'; return; }
   if (idx >= CATS.length) { idx = 0; okN = 0; failN = 0; setProgress(0); }
 
@@ -215,6 +250,15 @@ function step() {
     .then(function (j) {
       clearTimeout(slowTimer);
       if (j.ok) okN++; else failN++;
+      /* 官方说今日已签：直接把整轮收掉，不要继续一个个刷接口 */
+      if (j.signed_today) {
+        SIGNED_TODAY = true;
+        addLog('今日签到', true, '今天已经签到' + (j.days ? '，连续 ' + j.days + ' 天' : ''));
+        idx = CATS.length;
+        setProgress(idx);
+        finish();
+        return;
+      }
       addLog(c.name, j.ok, j.already ? '今日已签过' : j.msg);
       idx++; setProgress(idx);
       el('sum').textContent = '进行中 · 成功 ' + okN + ' · 失败 ' + failN;
