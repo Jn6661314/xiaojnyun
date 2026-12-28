@@ -57,6 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mode === 'pwd') {
     }
 }
 
+$errDetail = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mode === 'sms') {
     $acc = trim($_POST['account']);
     $code = trim($_POST['code']);
@@ -74,6 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mode === 'sms') {
             exit;
         }
         $err = isset($r['msg']) ? $r['msg'] : '登录失败';
+        if (!empty($r['detail'])) $errDetail = (string)$r['detail'];
     }
 }
 ?>
@@ -114,8 +116,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mode === 'sms') {
         <label>短信验证码</label>
         <div style="display:flex;gap:9px;align-items:center">
           <input type="tel" name="code" id="smsCode" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="手机收到的验证码" style="flex:1;min-width:0">
-          <button class="jn-btn sm ghost" type="button" id="getCode" onclick="jnSendCode()" style="white-space:nowrap;min-width:104px">获取验证码</button>
+          <button class="jn-btn sm ghost" type="button" id="getCode" onclick="jnSendCode(false)" style="white-space:nowrap;min-width:104px">获取验证码</button>
         </div>
+        <div style="margin-top:6px;text-align:right"><a href="javascript:;" onclick="jnSendCode(true)" style="font-size:12px;color:#6d8298">收不到短信？改用语音验证码（电话播报）</a></div>
         <div class="jn-note" style="margin-top:6px" id="smsTip">点「获取验证码」会先弹一次滑动验证（官方要求），划过后短信就发到你手机</div>
       </div>
       <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-size:13px;color:var(--tx2)">
@@ -145,7 +148,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mode === 'sms') {
     </form>
     <?php endif; ?>
 
-    <?php if ($err !== ''): ?><?php echo jn_alert($err, 'err'); ?><?php endif; ?>
+    <?php if ($err !== ''): ?><?php echo jn_alert($err, 'err'); ?>
+    <?php if (!empty($errDetail)): ?>
+    <details style="margin:-6px 0 12px;font-size:11.5px;line-height:1.7;color:#7f93a8">
+      <summary style="cursor:pointer;color:#5f7488">失败原因（官方逐条返回）</summary>
+      <div style="margin-top:6px;word-break:break-all"><?php echo htmlspecialchars($errDetail); ?></div>
+    </details>
+    <?php endif; ?>
+    <?php endif; ?>
 
     <div style="margin-top:14px">
       <?php echo jn_alert('短信通道用的是官方 vcode/send 接口，走官方行为验证码（AppID 2054854677），所以需要你亲手划一次；票据只对这一次发码有效，过期就再划一次。', 'info'); ?>
@@ -187,7 +197,7 @@ function jnToast(msg){
   setTimeout(function(){ d.remove(); }, 2600);
 }
 var counting = false;
-function jnSendCode(){
+function jnSendCode(voice){
   if (counting) return;
   var phoneEl = document.getElementById('smsPhone');
   var phone = (phoneEl && phoneEl.value || '').trim();
@@ -195,10 +205,11 @@ function jnSendCode(){
   if (typeof TencentCaptcha === 'undefined') { jnToast('滑块组件没加载出来，检查网络后重试'); return; }
   var cap = new TencentCaptcha('2054854677', function(res){
     if (!res || res.ret !== 0 || !res.ticket) { jnToast('滑块没过，再划一次'); return; }
-    jnToast('滑块通过，正在发短信…');
+    jnToast(voice ? '滑块通过，正在申请语音验证码…' : '滑块通过，正在发短信…');
     var body = 'phone=' + encodeURIComponent(phone)
       + '&ticket=' + encodeURIComponent(res.ticket || '')
-      + '&randstr=' + encodeURIComponent(res.randstr || '');
+      + '&randstr=' + encodeURIComponent(res.randstr || '')
+      + (voice ? '&voice=1' : '');
     fetch('./login.php?act=sendcode', {
       method: 'POST',
       credentials: 'same-origin',
@@ -207,7 +218,7 @@ function jnSendCode(){
     }).then(function(r){ return r.json(); }).then(function(j){
       if (j && j.ok) {
         var tip = document.getElementById('smsTip');
-        if (tip) tip.textContent = j.msg || '验证码已发送';
+        if (tip) tip.textContent = voice ? '语音验证码会打你电话播报，接起来听 6 位数字' : (j.msg || '验证码已发送');
         jnToast(j.msg || '验证码已发送');
         var btn = document.getElementById('getCode');
         var left = j.wait || 60;
