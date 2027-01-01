@@ -175,6 +175,46 @@ function hlx_api($path, array $extra = array(), $key = '', $method = 'GET', $sig
     return $raw;
 }
 
+/** 关注/取关：要签名，公式与签到不同（盐是 4.1.x 客户端那枚） */
+define('HLX_SALT_FS', 'fa1c28a5b62e79c3e63d9030b6142e4b');
+
+function hlx_follow($targetId, $unfollow = false, $key = '')
+{
+    $t = (string) (int) (microtime(true) * 1000);
+    $sign = md5('time' . $t . 'user_id' . $targetId . HLX_SALT_FS);
+    $params = array_merge(hlx_public_params($key), array(
+        'user_id' => $targetId,
+        'time'    => $t,
+        'sign'    => $sign,
+    ));
+    $url = HLX_BASE . '/friendship/' . ($unfollow ? 'unfollow' : 'follow') . '/ANDROID/4.1.8';
+    $ch = hlx_curl_init();
+    curl_setopt($ch, CURLOPT_URL, $url);
+    curl_setopt($ch, CURLOPT_POST, 1);
+    curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($params));
+    curl_setopt($ch, CURLOPT_HTTPHEADER, array('Accept: application/json', 'Connection: Keep-Alive'));
+    $raw = curl_exec($ch);
+    $err = curl_error($ch);
+    curl_close($ch);
+    if ($raw === false || $raw === '') {
+        /* 证书链不被信任时免校验再试一次（跟 hlx_api 一样） */
+        $ch2 = hlx_curl_init();
+        curl_setopt($ch2, CURLOPT_SSL_VERIFYPEER, 0);
+        curl_setopt($ch2, CURLOPT_SSL_VERIFYHOST, 0);
+        curl_setopt($ch2, CURLOPT_URL, $url);
+        curl_setopt($ch2, CURLOPT_POST, 1);
+        curl_setopt($ch2, CURLOPT_POSTFIELDS, http_build_query($params));
+        curl_setopt($ch2, CURLOPT_HTTPHEADER, array('Accept: application/json', 'Connection: Keep-Alive'));
+        $raw = curl_exec($ch2);
+        $err = curl_error($ch2);
+        curl_close($ch2);
+        if ($raw === false || $raw === '') {
+            return json_encode(array('code' => 500, 'msg' => '网络错误：' . $err, 'status' => 0));
+        }
+    }
+    return $raw;
+}
+
 /** 写操作包装：先带签名，服务端报"参数异常"时自动退回不签名再试一次 */
 function hlx_write($path, array $extra, $key, array $signMap)
 {
@@ -470,15 +510,11 @@ switch ($type) {
         break;
 
     case 'friendship/follow':
-        echo hlx_write('/friendship/follow/ANDROID/4.1.8', array(
-            'user_id' => $user_id, 'time' => $time,
-        ), $_key, array('time' => $time, 'user_id' => $user_id));
+        echo hlx_follow($user_id, false, $_key);
         break;
 
     case 'friendship/unfollow':
-        echo hlx_write('/friendship/unfollow/ANDROID/4.1.8', array(
-            'user_id' => $user_id, 'time' => $time,
-        ), $_key, array('time' => $time, 'user_id' => $user_id));
+        echo hlx_follow($user_id, true, $_key);
         break;
 
     case 'friendship/following/list':

@@ -94,7 +94,7 @@ let post_imagess='';if(item.images){item.images.forEach(img=>{post_imagess+=`<im
 const post_refComment = item.refComment ? `<div class="mdui-color-grey-100 mdui-p-a-1"><div class="mdui-list-item-text mdui-list-item-one-line">回复 ${item.refComment.nick}</div><div class="mdui-list-item-text mdui-list-item-one-line">${item.refComment.text}</div></div>` : '';
     $('#postslist').append(`
     <li class="mdui-list-item mdui-ripple" onclick="wpostID(${item.postID})" href="<?php echo $post_z; ?>?post_id=${item.postID}" style="align-items: stretch;">
-<div class="mdui-list-item-avatar" style="top: 10px;position: relative;"><a href=""<?php echo $user_z; ?>?user_id=${item.user.userID}"><img src="${item.user.avatar}"/></a></div>
+<div class="mdui-list-item-avatar" style="top: 10px;position: relative;"><a href="<?php echo $user_z; ?>?user_id=${item.user.userID}"><img src="${item.user.avatar}"/></a></div>
 <div class="mdui-list-item-content">
 <div class="mdui-list-item-title">${item.user.nick}</div>
 <div class="mdui-list-item-text mdui-list-item-one-line">${genders} ${post_user_identityTitle}</div>

@@ -109,9 +109,11 @@ $share = isset($r['shareUrl']) ? (string) $r['shareUrl'] : '';
   <div class="jn-card">
     <div class="jn-row" style="justify-content:space-between;align-items:flex-start">
       <div class="jn-row" style="gap:9px;flex:1;min-width:0">
+        <?php if ($uid !== ''): ?><a href="./user.php?uid=<?php echo $uid; ?>" style="text-decoration:none;flex:0 0 auto"><?php endif; ?>
         <div class="jn-avatar" style="width:38px;height:38px">
           <?php if ($ava !== ''): ?><img src="<?php echo $ava; ?>" referrerpolicy="no-referrer" alt=""><?php else: echo htmlspecialchars(mb_substr($nick, 0, 1, 'UTF-8'), ENT_QUOTES, 'UTF-8'); endif; ?>
         </div>
+        <?php if ($uid !== ''): ?></a><?php endif; ?>
         <div style="min-width:0">
           <div class="jn-name" style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
             <?php if ($uid !== ''): ?><a href="./user.php?uid=<?php echo $uid; ?>" style="color:inherit;text-decoration:none"><?php echo htmlspecialchars($nick, ENT_QUOTES, 'UTF-8'); ?></a><?php else: echo htmlspecialchars($nick, ENT_QUOTES, 'UTF-8'); ?><?php endif; ?>
@@ -154,9 +156,11 @@ $share = isset($r['shareUrl']) ? (string) $r['shareUrl'] : '';
           $txt = jn_post_body(isset($c['text']) ? $c['text'] : '');
       ?>
       <li class="jn-item" style="align-items:flex-start">
+        <?php if ($cuid !== ''): ?><a href="./user.php?uid=<?php echo $cuid; ?>" style="text-decoration:none;flex:0 0 auto"><?php endif; ?>
         <div class="jn-avatar" style="width:30px;height:30px;font-size:11px">
           <?php if ($cava !== ''): ?><img src="<?php echo $cava; ?>" referrerpolicy="no-referrer" alt=""><?php else: echo htmlspecialchars(mb_substr($cn, 0, 1, 'UTF-8'), ENT_QUOTES, 'UTF-8'); endif; ?>
         </div>
+        <?php if ($cuid !== ''): ?></a><?php endif; ?>
         <div class="main" style="min-width:0">
           <div class="t" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
             <?php if ($cuid !== ''): ?><a href="./user.php?uid=<?php echo $cuid; ?>" style="color:#cfe2ff;text-decoration:none;font-weight:600"><?php echo htmlspecialchars($cn, ENT_QUOTES, 'UTF-8'); ?></a><?php else: echo htmlspecialchars($cn, ENT_QUOTES, 'UTF-8'); ?><?php endif; ?>

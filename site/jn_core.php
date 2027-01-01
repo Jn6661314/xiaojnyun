@@ -14,7 +14,7 @@ define('JN_CORE', '1.0');
 error_reporting(E_ALL & ~E_NOTICE & ~E_DEPRECATED & ~E_WARNING);
 
 define('JN_HOST', 'https://floor.huluxia.com');
-define('JN_APP_VER', '2.7.8');
+define('JN_APP_VER', '2.7.9');
 define('JN_REPO', 'Jn6661314/xiaojnyun');
 define('JN_SALT', 'dc9ae0b1c8bae7ccf421cd1607bc3b14');
 define('JN_DEVICE', '[d]jn-0000-4a7c-9c1e-8f2b6d5a1c33');
@@ -123,7 +123,13 @@ function jn_auth_bridge()
         else setcookie('key', $k, $exp, '/');
     }
 
-    $uid = !empty($_COOKIE['uid']) ? (string) $_COOKIE['uid'] : '';
+    /* 页面明确用 ?uid= / ?user_id= 指定了要看谁（点别人头像、看别人帖子）时，
+       以链接为准；不这么做会被下面的“自动补自己 uid”顶回自己的主页 */
+    $uidWant = '';
+    if (!empty($_GET['uid'])) $uidWant = (string) $_GET['uid'];
+    elseif (!empty($_POST['uid'])) $uidWant = (string) $_POST['uid'];
+    elseif (!empty($_GET['userID'])) $uidWant = (string) $_GET['userID'];
+    $uid = $uidWant !== '' ? $uidWant : (!empty($_COOKIE['uid']) ? (string) $_COOKIE['uid'] : '');
     if ($uid !== '') {
         foreach (array('uid', 'user_id', 'userId', 'userID') as $p) {
             if (empty($_GET[$p])) $_GET[$p] = $uid;
@@ -168,6 +174,33 @@ function jn_pub()
         'device_code' => JN_DEVICE,
         'phone_brand_type' => 'UN',
     );
+}
+
+/* ---------------- 关注 / 取关 ----------------
+   实测：这两个接口要签名，格式跟签到那套一样，但盐和待签串不同
+   sign = md5("time<毫秒>user_id<目标ID>" + 老客户端盐)，时间给秒会被判"关注时间间隔过短" */
+define('JN_SALT_FS', 'fa1c28a5b62e79c3e63d9030b6142e4b');
+
+function jn_fgsign($uid, $time)
+{
+    return md5('time' . $time . 'user_id' . $uid . JN_SALT_FS);
+}
+
+function jn_follow($uid, $unfollow = false)
+{
+    $uid = trim((string) $uid);
+    if ($uid === '') return array('status' => 0, 'msg' => '没指定要关注谁');
+    $time = (string) (int) (microtime(true) * 1000);
+    $p = array_merge(jn_pub(), array(
+        '_key'    => jn_key(),
+        'user_id' => $uid,
+        'time'    => $time,
+        'sign'    => jn_fgsign($uid, $time),
+    ));
+    $r = jn_curl(JN_HOST . '/friendship/' . ($unfollow ? 'unfollow' : 'follow') . '/ANDROID/4.1.8', http_build_query($p));
+    if (!is_array($r)) return array('status' => '-1', 'msg' => '网络错误');
+    if ($unfollow) $r['msg'] = isset($r['msg']) && $r['msg'] !== '' ? $r['msg'] : '已取消关注';
+    return $r;
 }
 
 /* ---------------- 自己的审核帖（审核中 / 未通过） ----------------

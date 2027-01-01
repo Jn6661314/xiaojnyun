@@ -1,149 +1,190 @@
 <?php
+/* 个人主页（重做版）：点谁的头像就看谁，不再被登录态顶回自己 */
 require_once __DIR__ . '/jn_core.php';
-if (empty($_GET['user_id']) && !empty($_GET['uid'])) { $_GET['user_id'] = $_GET['uid']; }
-if (empty($_GET['user_id']) && jn_uid() !== '') { $_GET['user_id'] = jn_uid(); }
-require 'cfg2.php';
-$data = json_decode(curl_get($follow_address . 'type=user/info&_key='.$_key.'&user_id='.$user_id), true);
-$data_q = '';
-if ($data['status'] === 1) {
-$userID = isset($data['userID']) ? $data['userID'] : '0';  // userID
-$nick = isset($data['nick']) ? $data['nick'] : '昵称 （nickname）'; // 昵称
-$avatar = isset($data['avatar']) ? $data['avatar'] : './themes/icon.png'; // 头像
-$age = isset($data['age']) ? $data['age'] : '0'; // 年龄
-$gender = isset($data['gender']) ? $data['gender'] : '0'; // 性别判断 1 女 2 男
-$credits = isset($data['credits']) ? $data['credits'] : '0'; // 葫芦
-$integral = isset($data['integral']) ? $data['integral'] : '0'; // 贡献值
-$integralNick = isset($data['integralNick']) ? $data['integralNick'] : '0'; // 贡献称号
-$identityTitle = isset($data['identityTitle']) ? $data['identityTitle'] : '0'; // 用户称号
-$identityColor= isset($data['identityColor']) ? numberToRgb(intval($data['identityColor'])) : '0'; // 用户称号颜色
-$level = isset($data['level']) ? $data['level'] : '0'; // 等级
-$exp = isset($data['exp']) ? $data['exp'] : '0'; // 当前经验
-$nextExp = isset($data['nextExp']) ? $data['nextExp'] : '0'; // 下一级经验
-$followingCount = isset($data['followingCount']) ? $data['followingCount'] : '0'; // 关注人数
-$followerCount = isset($data['followerCount']) ? $data['followerCount'] : '0'; // 粉丝人数
-$postCount = isset($data['postCount']) ? $data['postCount'] : '0'; // 帖子数量
-$commentCount = isset($data['commentCount']) ? $data['commentCount'] : '0'; // 回复数量
-$favoriteCount = isset($data['favoriteCount']) ? $data['favoriteCount'] : '0'; // 收藏数量
-$ipAddr = isset($data['ipAddr']) ? $data['ipAddr'] : '0'; // ip地址
-$medalList = isset($data['medalList']) ? $data['medalList'] : []; // 勋章列表
-$medalList_name = '';
-if (is_array($medalList)) {
-foreach($medalList as $url){$medalList_name .='<img class="mdui-img-rounded mdui-m-r-1 mdui-m-b-1" src="'.$url['url'].'" title="'.$url['name'].'" width="60" height="60" style="object-fit: cover;"/>';}
+require_once __DIR__ . '/ui.php';
+
+/* 关键：jn_core 的登录态桥接会先把 $_GET['user_id'] 填成自己的 uid，
+   所以这里必须无条件按 uid / user_id 覆盖，否则点别人头像永远落到自己主页 */
+$want = '';
+if (isset($_GET['uid']) && $_GET['uid'] !== '') $want = trim((string) $_GET['uid']);
+elseif (isset($_POST['user_id']) && $_POST['user_id'] !== '') $want = trim((string) $_POST['user_id']);
+elseif (isset($_GET['user_id']) && $_GET['user_id'] !== '') $want = trim((string) $_GET['user_id']);
+if ($want === '') $want = jn_uid();
+$_GET['user_id'] = $want;
+$_REQUEST['user_id'] = $want;
+
+/* 关注 / 取关走这里，前端 fetch 完直接刷新 */
+if (isset($_POST['do']) && ($_POST['do'] === 'follow' || $_POST['do'] === 'unfollow')) {
+    header('Content-Type: application/json; charset=utf-8');
+    if (!jn_logged()) {
+        echo json_encode(array('status' => 0, 'msg' => '先登录才能关注'));
+        exit;
+    }
+    if ($want === '' || $want === jn_uid()) {
+        echo json_encode(array('status' => 0, 'msg' => '不能关注自己'));
+        exit;
+    }
+    echo json_encode(jn_follow($want, $_POST['do'] === 'unfollow'), JSON_UNESCAPED_UNICODE);
+    exit;
 }
-$photos = isset($data['photos']) ? $data['photos'] : []; // 照片墙
-$photos_id = '';
-if (is_array($photos)) {
-foreach($photos as $url){$photos_id .='<img class="mdui-img-rounded mdui-m-r-1 mdui-m-b-1" src="'.$url['url'].'" title="'.$url['fid'].'" width="160" height="160" style="object-fit: cover;"/>';}
-}
-$signature = isset($data['signature']) ? $data['signature'] : '个性签名（Signature of the individual）'; // 个性签名
-$space_imgurl = isset($data['space']['imgurl']) ? $data['space']['imgurl'] : './themes/icon.png'; // 背景图
-$hometown_province = isset($data['hometown']['hometown_province']) ? $data['hometown']['hometown_province'] : '0'; // 省
-$hometown_city = isset($data['hometown']['hometown_city']) ? $data['hometown']['hometown_city'] : '0'; // 市
-$school_name = isset($data['schoolInfo']['school_name']) ? $data['schoolInfo']['school_name'] : '0'; // 学校
-$school_enteryear = isset($data['schoolInfo']['school_enteryear']) ? $data['schoolInfo']['school_enteryear'].'级' : '0'; // 级
-$tags = isset($data['tags']) ? $data['tags'] : []; // 标签
-$tags_id = '';
-if (is_array($tags)) {
-foreach($tags as $url){$tags_id .='<div class="mdui-chip mdui-color-green-600 mdui-m-l-1 mdui-p-b-1" style="height: 20px;"><span class="mdui-chip-title" style="line-height: 20px;">'.$url['title'].'</span></div>';}
-}
-$beenLocations = isset($data['beenLocations']) ? $data['beenLocations'] : []; // 去过的地方
-$beenLocations_id = '';
-if (is_array($beenLocations)) {
-foreach($beenLocations as $url){$beenLocations_id .='<div class="mdui-chip mdui-color-green-600 mdui-m-l-1 mdui-p-b-1" style="height: 20px;"><span class="mdui-chip-title" style="line-height: 20px;">'.$url.'</span></div>';}
-}
-if($gender == 1){
-$genders = '<div class="mdui-chip mdui-color-pink-accent" style="height: 20px;"><span class="mdui-chip-icon mdui-color-pink-accent" style="width: 20px;height: 20px;line-height: 20px;vertical-align: baseline;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-gender-female" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8 1a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM3 5a5 5 0 1 1 5.5 4.975V12h2a.5.5 0 0 1 0 1h-2v2.5a.5.5 0 0 1-1 0V13h-2a.5.5 0 0 1 0-1h2V9.975A5 5 0 0 1 3 5z"/></svg></span><span class="mdui-chip-title" style="line-height: 20px;">'.$age.'</span></div>';
-}else{
-$genders = '<div class="mdui-chip mdui-color-blue-accent" style="height: 20px;"><span class="mdui-chip-icon mdui-color-blue-accent" style="width: 20px;height: 20px;line-height: 20px;vertical-align: baseline;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-gender-male" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M9.5 2a.5.5 0 0 1 0-1h5a.5.5 0 0 1 .5.5v5a.5.5 0 0 1-1 0V2.707L9.871 6.836a5 5 0 1 1-.707-.707L13.293 2H9.5zM6 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg></span><span class="mdui-chip-title" style="line-height: 20px;">'.$age.'</span></div>';
-}
-$exps = '<div class="mdui-chip mdui-color-green-600" style="height: 20px;"><span class="mdui-chip-title" style="line-height: 20px;">LV'.$age.'</span></div>';
-$identityTitles = '<div class="mdui-chip mdui-text-color-white" style="height: 20px;background-color: '.$identityColor.'"><span class="mdui-chip-title" style="line-height: 20px;">'.$identityTitle.'</span></div>';
-$data_q .= <<<EOF
-<div class="mdui-card">
-<div class="mdui-card-header">
-<img class="mdui-card-header-avatar" src="$avatar"/>
-<div class="mdui-card-header-subtitle mdui-float-right">$ipAddr</div>
-<div class="mdui-card-header-title">$nick</div>
-<div class="mdui-card-header-subtitle">userID：$userID</div>
-<div class="mdui-card-header-subtitle">$exps $genders $identityTitles</div>
-<div class="mdui-card-header-subtitle">$integralNick <span style="font-weight: 900;">$integral</span>贡献值 <span style="font-weight: 900;">$credits</span>葫芦</div>
-</div>
-<div class="mdui-divider"></div>
-<section class="mdui-row-xs-2 mdui-row-gapless" style="margin-right: 0px;margin-left: 0px;">
-<div class="mdui-col"><a href="javascript:mdui.alert('暂无，功能遥遥无期');" class="mdui-btn mdui-btn-block mdui-color-grey-100 mdui-ripple" style="border-radius: 0px;">待定（遥遥无期）</a></div>
-</section>
-<div class="mdui-card-primary">
-<div class="mdui-row-xs-3">
-<div class="mdui-col"><a href="$mpost_z?user_id=$userID" class="mdui-btn mdui-btn-block mdui-ripple">($postCount) 帖子</a></div>
-<div class="mdui-col"><a href="$friendship_z?following=true&user_id=$userID" class="mdui-btn mdui-btn-block mdui-ripple">($followingCount) 关注</a></div>
-<div class="mdui-col"><a href="$friendship_z?follower=true&user_id=$userID" class="mdui-btn mdui-btn-block mdui-ripple">($followerCount) 粉丝</a></div>
-<div class="mdui-col"><a href="$reply_z?user_id=$userID" class="mdui-btn mdui-btn-block mdui-ripple">($commentCount) 回复</a></div>
-<div class="mdui-col"><a href="$favorites_z?group&user_id=$userID" class="mdui-btn mdui-btn-block mdui-ripple">($favoriteCount) 收藏</a></div>
-</div>
-</div>
-</div>
-<div class="mdui-m-y-2"></div>
-<div class="mdui-card">
-<div class="mdui-card-primary mdui-card-primary-title">勋章</div>
-<div class="mdui-card-content">$medalList_name</div>
-</div>
-<div class="mdui-m-y-2"></div>
-<div class="mdui-card">
-<div class="mdui-card-primary mdui-card-primary-title">照片</div>
-<div class="mdui-card-content">$photos_id</div>
-</div>
-<div class="mdui-m-y-2"></div>
-<div class="mdui-card">
-<div class="mdui-card-primary mdui-card-primary-title">个人信息</div>
-<div class="mdui-card-content"><span class="mdui-m-r-2">签名</span>$signature</div>
-<div class="mdui-card-content"><span class="mdui-m-r-2">家乡</span>$hometown_province - $hometown_city</div>
-<div class="mdui-card-content"><span class="mdui-m-r-2">学校</span>$school_name - $school_enteryear</div>
-<div class="mdui-card-content"><span class="mdui-m-r-2">去过的地方</span><br>$beenLocations_id</div>
-<div class="mdui-card-content"><span class="mdui-m-r-2">标签</span><br>$tags_id</div>
-</div>
-EOF;
+
+$uid = $want;
+$u = array();
+$err = '';
+if ($uid !== '') {
+    $r = jn_api('user/info', array('user_id' => $uid));
+    if (isset($r['nick'])) $u = $r;
+    else $err = (isset($r['msg']) && $r['msg'] !== '') ? (string) $r['msg'] : '查不到这个用户';
 } else {
-$data_q .= '<div class="mdui-valign mdui-m-y-5"><p class="mdui-center mdui-typo-display-1 mdui-p-y-5" style="font-weight:900;">'.$data['msg'].'</p></div>';
+    $err = '没指定要看谁的主页';
 }
-//die(curl_get($follow_address . 'type=friendship/check&_key='.$_key.'&user_id='.$user_id));
-$data_w = json_decode(curl_get($follow_address . 'type=friendship/check&_key='.$_key.'&user_id='.$user_id), true);
-$data_e = '';
-if (isset($data_w['friendship'])) {
-if ($data_w['friendship'] === 3) {
-$data_e = '<button class="mdui-btn mdui-color-orange-900" id="follow"><i class="mdui-icon material-icons">person_add</i>关注</button>';
-} elseif ($data_w['friendship'] === 2) {
-$data_e = '<button class="mdui-btn mdui-color-green-600" id="unfollow"><span><i class="mdui-icon material-icons">person</i><i class="mdui-icon material-icons" style="position: absolute;left: 10px;top: 12px;font-size: 14px;">swap_horiz</i></span>互相关注</button>';
-} elseif ($data_w['friendship'] === 1) {
-$data_e = '<button class="mdui-btn mdui-color-blue-grey-400" id="unfollow"><span><i class="mdui-icon material-icons">person</i><i class="mdui-icon material-icons" style="position: absolute;left: 10px;top: 12px;font-size: 14px;">check</i></span>以关注</button>';
-} elseif ($data_w['friendship'] === 0) {
-$data_e = '<button class="mdui-btn mdui-color-orange-900" id="follow"><i class="mdui-icon material-icons">person_add</i>关注</button>';
+
+$fs = -1;
+if ($u && jn_logged() && (string) $u['userID'] !== jn_uid()) {
+    $c = jn_api('friendship/check', array('user_id' => (string) $u['userID']));
+    if (isset($c['friendship'])) $fs = (int) $c['friendship'];
 }
-}
-head_themes('个人信息');
+
+$nick  = isset($u['nick']) ? (string) $u['nick'] : '未找到';
+$uid2  = isset($u['userID']) ? (string) $u['userID'] : $uid;
+$ava   = isset($u['avatar']) ? (string) $u['avatar'] : '';
+$lv    = isset($u['level']) ? (int) $u['level'] : 0;
+$cred  = isset($u['credits']) ? (int) $u['credits'] : 0;
+$inte  = isset($u['integral']) ? (int) $u['integral'] : 0;
+$inick = isset($u['integralNick']) ? (string) $u['integralNick'] : '';
+$title = isset($u['identityTitle']) ? (string) $u['identityTitle'] : '';
+$tcol  = isset($u['identityColor']) ? (string) $u['identityColor'] : '';
+$sigt  = isset($u['signature']) ? (string) $u['signature'] : '';
+$ip    = isset($u['ipAddr']) ? (string) $u['ipAddr'] : '';
+$age   = isset($u['age']) ? (int) $u['age'] : 0;
+$gen   = isset($u['gender']) ? (int) $u['gender'] : 0;
+$cnt = array(
+    'following' => isset($u['followingCount']) ? (int) $u['followingCount'] : 0,
+    'follower'  => isset($u['followerCount']) ? (int) $u['followerCount'] : 0,
+    'post'      => isset($u['postCount']) ? (int) $u['postCount'] : 0,
+    'comment'   => isset($u['commentCount']) ? (int) $u['commentCount'] : 0,
+    'favorite'  => isset($u['favoriteCount']) ? (int) $u['favoriteCount'] : 0,
+);
+$isMe = ($uid2 !== '' && $uid2 === jn_uid());
 ?>
-<main class="mdui-container">
-<?php echo $data_q; ?>
-<div class="mdui-appbar mdui-color-white mdui-bottom-nav mdui-bottom-nav-scroll-hide">
-<div class="mdui-container mdui-toolbar">
-<?php echo $data_e; ?>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0a0d11">
+<title><?php echo htmlspecialchars($nick, ENT_QUOTES, 'UTF-8'); ?> · 主页 · 小Jn</title>
+<?php echo jn_ui_css(); ?>
+<style>
+.jn-pf{display:flex;gap:12px;align-items:center}
+.jn-pf .jn-avatar{width:58px;height:58px;font-size:20px}
+.jn-pf-t{min-width:0;flex:1}
+.jn-pf-t .n{font-size:16.5px;font-weight:700;color:#e8f0f8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jn-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.jn-chipx{font-size:11px;line-height:1;padding:4px 7px;border-radius:6px;background:#16202b;border:1px solid #22303d;color:#9fb3c8}
+.jn-chipx.t{color:#0a0d11;font-weight:700}
+.jn-sig{margin-top:12px;font-size:13px;color:#a9bacb;line-height:1.6;word-break:break-word}
+.jn-stats{grid-template-columns:repeat(5,1fr)}
+.jn-stats a.jn-stat{text-decoration:none;color:inherit}
+</style>
+</head>
+<body>
+<div class="jn-wrap">
+  <div class="jn-h1"><?php echo $isMe ? '我的主页' : 'Ta 的主页'; ?></div>
+  <div class="jn-sub">UID <?php echo htmlspecialchars($uid2, ENT_QUOTES, 'UTF-8'); ?></div>
+
+  <?php if (!$u): ?>
+  <div class="jn-card">
+    <div class="jn-empty"><?php echo htmlspecialchars($err !== '' ? $err : '没找到这个人', ENT_QUOTES, 'UTF-8'); ?></div>
+    <a class="jn-btn block ghost" href="./community.php" style="margin-top:10px">回社区</a>
+  </div>
+  <?php else: ?>
+  <div class="jn-card">
+    <div class="jn-pf">
+      <div class="jn-avatar"><?php if ($ava !== ''): ?><img src="<?php echo htmlspecialchars($ava, ENT_QUOTES, 'UTF-8'); ?>" referrerpolicy="no-referrer" alt=""><?php else: echo htmlspecialchars(mb_substr($nick, 0, 1, 'UTF-8'), ENT_QUOTES, 'UTF-8'); endif; ?></div>
+      <div class="jn-pf-t">
+        <div class="n"><?php echo htmlspecialchars($nick, ENT_QUOTES, 'UTF-8'); ?></div>
+        <div class="jn-chips">
+          <span class="jn-chipx">Lv.<?php echo $lv; ?></span>
+          <?php if ($gen === 1 || $gen === 2): ?><span class="jn-chipx"><?php echo $gen === 1 ? '女' : '男'; ?><?php echo $age > 0 ? ' · ' . $age : ''; ?></span><?php endif; ?>
+          <?php if ($title !== ''): ?><span class="jn-chipx t" style="background:<?php echo htmlspecialchars($tcol !== '' && $tcol !== '0' ? $tcol : '#8ab4f8', ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($title, ENT_QUOTES, 'UTF-8'); ?></span><?php endif; ?>
+          <?php if ($ip !== ''): ?><span class="jn-chipx"><?php echo htmlspecialchars($ip, ENT_QUOTES, 'UTF-8'); ?></span><?php endif; ?>
+        </div>
+      </div>
+    </div>
+
+    <div class="jn-meta" style="margin-top:10px"><?php if ($inick !== ''): ?><?php echo htmlspecialchars($inick, ENT_QUOTES, 'UTF-8'); ?> · <?php endif; ?><?php echo number_format($inte); ?> 贡献 · <?php echo number_format($cred); ?> 葫芦</div>
+
+    <?php if ($sigt !== ''): ?><div class="jn-sig"><?php echo nl2br(htmlspecialchars($sigt, ENT_QUOTES, 'UTF-8')); ?></div><?php endif; ?>
+
+    <div class="jn-stats">
+      <a class="jn-stat" href="./friendship.php?following=true&user_id=<?php echo $uid2; ?>"><b><?php echo $cnt['following']; ?></b><i>关注</i></a>
+      <a class="jn-stat" href="./friendship.php?follower=true&user_id=<?php echo $uid2; ?>"><b><?php echo $cnt['follower']; ?></b><i>粉丝</i></a>
+      <a class="jn-stat" href="./mpost.php?user_id=<?php echo $uid2; ?>"><b><?php echo $cnt['post']; ?></b><i>帖子</i></a>
+      <a class="jn-stat" href="./reply.php?user_id=<?php echo $uid2; ?>"><b><?php echo $cnt['comment']; ?></b><i>回复</i></a>
+      <a class="jn-stat" href="./favorites.php?user_id=<?php echo $uid2; ?>"><b><?php echo $cnt['favorite']; ?></b><i>收藏</i></a>
+    </div>
+
+    <div class="jn-row" style="margin-top:12px">
+      <?php if ($isMe): ?>
+        <a class="jn-btn sm" href="./mpost.php">我的帖子</a>
+        <a class="jn-btn sm ghost" href="./audit.php">审核帖</a>
+      <?php elseif ($fs === 1 || $fs === 2): ?>
+        <button class="jn-btn sm ghost" id="fbtn" data-do="unfollow"><?php echo $fs === 2 ? '互相关注' : '已关注'; ?></button>
+      <?php elseif ($fs === 3 || $fs === 0): ?>
+        <button class="jn-btn sm" id="fbtn" data-do="follow">关注 Ta</button>
+      <?php else: ?>
+        <a class="jn-btn sm ghost" href="./login.php">登录后关注</a>
+      <?php endif; ?>
+      <a class="jn-btn sm ghost" href="./friendship.php?follower=true&user_id=<?php echo $uid2; ?>">Ta 的粉丝</a>
+    </div>
+    <div class="jn-meta" id="fmsg" style="margin-top:8px;display:none"></div>
+  </div>
+
+  <div class="jn-card">
+    <div class="jn-card-t"><?php echo jn_icon('doc', 16); ?>Ta 的帖子<span class="jn-tag">点开看</span></div>
+    <a class="jn-btn block sm ghost" href="./mpost.php?user_id=<?php echo $uid2; ?>">看 <?php echo htmlspecialchars($nick, ENT_QUOTES, 'UTF-8'); ?> 的帖子列表</a>
+  </div>
+  <?php endif; ?>
+
+  <div class="jn-row" style="margin-top:16px">
+    <a class="jn-btn ghost sm" href="./community.php"><?php echo jn_icon('community', 15); ?>社区</a>
+    <a class="jn-btn ghost sm" href="./message2.php"><?php echo jn_icon('message', 15); ?>消息</a>
+  </div>
 </div>
-</div>
-</main>
+<?php if ($u): ?>
 <script>
-var $ = mdui.$;
-<?php script_themes(); ?>
-// 参数配置
-const follow = $('#follow');
-const unfollow = $('#unfollow');
-// 关注
-follow.on('click', function (e) {
-makeAjaxRequest('POST', 'hlx2.php?type=friendship/follow', {user_id: getQuery('user_id')}, function(data) {if (data.status === 1) {mdui.alert('关注成功！', function(){flusheds();});} else {mdui.alert(data.msg);}});
-});
-// 取关
-unfollow.on('click', function (e) {
-makeAjaxRequest('POST', 'hlx2.php?type=friendship/unfollow', {user_id: getQuery('user_id')}, function(data) {if (data.status === 1) {mdui.alert('取消关注成功！', function(){flusheds();});} else {mdui.alert(data.msg);}});
-});
+(function(){
+  var b=document.getElementById('fbtn'); if(!b) return;
+  var msg=document.getElementById('fmsg');
+  b.addEventListener('click',function(){
+    if(b.disabled) return;
+    var act=b.getAttribute('data-do');
+    b.disabled=true;
+    var old=b.textContent;
+    b.textContent='处理中…';
+    fetch(location.pathname+location.search,{
+      method:'POST',
+      headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:'do='+encodeURIComponent(act)+'&user_id='+encodeURIComponent('<?php echo $uid2; ?>')
+    }).then(function(r){return r.json();}).then(function(d){
+      b.disabled=false;
+      if(d && (d.status===1||d.status==='1')){
+        msg.style.display='block'; msg.style.color='';
+        msg.textContent=(act==='unfollow')?'已取消关注':'关注成功';
+        setTimeout(function(){location.reload();},350);
+      }else{
+        b.textContent=old;
+        msg.style.display='block'; msg.style.color='#e07878';
+        msg.textContent=(d&&d.msg)?d.msg:'操作失败';
+      }
+    }).catch(function(){
+      b.disabled=false; b.textContent=old;
+      msg.style.display='block'; msg.style.color='#e07878'; msg.textContent='网络错误，再点一次';
+    });
+  });
+})();
 </script>
-<?php include 'loginbar.php'; ?>
+<?php endif; ?>
 </body>
 </html>

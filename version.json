@@ -1,24 +1,24 @@
 {
-  "ver": "2.7.8",
-  "tag": "v2.7.8",
-  "name": "v2.7.8 · APK 更新改走外部浏览器下载",
-  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.7.8",
-  "body": "## v2.7.8（2027-01-01）\n\n**修「点更新下载 APK 没反应」**\n\n原因：WebView 里点 .apk 链接只会交给 App 自己的 DownloadManager，系统经常把这条下载拦掉——点了像没反应。\n\n改法（壳层）：\n1. 点下载链接先把 URL 丢给系统外部浏览器（`ACTION_VIEW`），由浏览器负责下载和安装包，进度、通知、断点都归浏览器管，比 WebView 里靠 DownloadManager 稳得多。\n2. 只有机器上根本没有浏览器时，才退回原来的 DownloadManager 兜底，不会出现点了完全没反应。\n\n**要注意**\n- 这次动的是壳，**必须装新 APK**；网页包换不掉这段逻辑。\n- 点下载后会跳到浏览器，请留意浏览器里的下载进度，下完在通知栏/下载列表里点安装。\n",
+  "ver": "2.7.9",
+  "tag": "v2.7.9",
+  "name": "v2.7.9 · 修「点别人头像进自己主页」+ 修关注不了",
+  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.7.9",
+  "body": "## v2.7.9（2027-01-02）\n\n**1. 点帖子里别人的头像，进的却是自己的主页 → 修好**\n\n原因：登录态那段代码会在读参数之前，先把「当前登录账号的 userID」塞进 `user_id`。老页面写的判断是「`user_id` 为空才去读 `uid`」，于是链接里的 `uid` 永远用不上，最后必然落到自己主页。\n\n改法：\n- 登录态补齐 userID 时改成「链接里明明带了 `uid` / `userID` 就以链接为准」，不再无条件顶成自己。\n- 个人主页重做：按 `uid` 取谁就显示谁，头像、昵称、Lv、称号、地区、签名、贡献/葫芦、关注·粉丝·帖子·回复·收藏数都能看，五个数字点进去就是对应的列表。\n- 帖子页的作者头像和每条回复的头像，现在都能点了（以前头像点了没反应，只能点昵称）。\n\n**2. 关注不了别人 → 修好**\n\n原因有两个：\n- 按钮调的是 `friendship/follow`，这个接口要签名，之前用的是登录那枚盐算的签名，官方直接回「关注失败,参数异常」，页面就只剩一句提示。\n- 旧主页的点击逻辑依赖 `makeAjaxRequest` / `getQuery` 两个函数，站点里根本没有这两个函数，按钮点下去连请求都发不出去。\n\n改法：\n- 关注/取关按实测公式签名：`sign = md5(\"time<毫秒>user_id<目标ID>\" + fa1c28…234b)`，时间给秒会被判「关注时间间隔过短」。\n- 新主页按钮改成原生 fetch，点了立刻回状态：关注成功 / 已取消关注 / 服务端原话（比如对方设了限制），失败会把按钮还原，不会卡在「处理中」。\n- 互相关注会显示成「互相关注」，再点就是取关。\n\n实测过：关注 → 状态从「未关注」变「已关注」，取关 → 回到「未关注」，账号状态已复原。\n\n**这次是站点改动，可以不装 APK，走热更新即可**（网页包会推给所有已装用户）。\n",
   "assets": [
     {
-      "name": "xiaojn_v2.7.8.apk",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.8/xiaojn_v2.7.8.apk",
-      "size": 22819197
+      "name": "xiaojn_v2.7.9.apk",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.9/xiaojn_v2.7.9.apk",
+      "size": 22823293
     },
     {
-      "name": "xiaojn_v2.7.8_web.zip",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.8/xiaojn_v2.7.8_web.zip",
-      "size": 5618376
+      "name": "xiaojn_v2.7.9_web.zip",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.9/xiaojn_v2.7.9_web.zip",
+      "size": 5619603
     }
   ],
   "cdndl": {
-    "apk": "https://aka.doubaocdn.com/s/HVhzJW64JU",
-    "www": "https://aka.doubaocdn.com/s/qHHWBhCM2W"
+    "apk": "https://aka.doubaocdn.com/s/6EhTUbkVGD",
+    "www": "https://aka.doubaocdn.com/s/CLlll0Y8eD"
   },
-  "ts": 1798817450
+  "ts": 1798829592
 }
