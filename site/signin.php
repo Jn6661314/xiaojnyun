@@ -44,7 +44,7 @@ if (isset($_GET['one'])) {
         $cid = (int) $_GET['one'];
         /* 葫芦侠签到是「每天一次」而不是每板块一次：官方已经签过就别再打接口了 */
         $resign = !empty($_GET['resign']);   /* 页面显示已签，但仍要强制向官方再发一次 */
-        $st = jn_sign_official(jn_uid(), !empty($_GET['force']) || $resign);
+        $st = jn_sign_official(jn_uid(), !empty($_GET['force']));   /* resign 时不用强制刷新，省一次请求 */
         if (!empty($st['signed']) && !$resign) {
             $out = array('ok' => true, 'already' => true, 'msg' => '今天已经签过了', 'cid' => $cid,
                 'signed_today' => true, 'days' => (int) $st['days']);
@@ -111,7 +111,7 @@ if (jn_logged()) $signSt = jn_sign_official();
 <body>
 <div class="jn-wrap">
   <div class="jn-h1">一键签到</div>
-  <div class="jn-sub">葫芦侠签到每天只算一次，点一下就签；官方接口要原生签名，网页版只能看状态</div>
+  <div class="jn-sub">按板块逐个签，共 <?php echo count($cats); ?> 个板块，结果实时刷新</div>
 
   <?php if (!jn_logged()): ?>
     <div class="jn-card">
@@ -148,7 +148,7 @@ if (jn_logged()) $signSt = jn_sign_official();
 
   <div class="jn-card tight"<?php echo (!empty($signSt['signed']) || !jn_can_sign()) ? ' style="display:none"' : ''; ?>>
     <div class="jn-row" style="justify-content:space-between">
-      <div style="font-size:13px;color:var(--tx2)" id="hint">准备就绪，点开始后逐个签到</div>
+      <div style="font-size:13px;color:var(--tx2)" id="hint">准备就绪，点开始后按板块逐个签</div>
       <div class="jn-badge" id="cnt">0 / <?php echo count($cats); ?></div>
     </div>
     <div style="height:6px;border-radius:6px;background:#1b242f;margin-top:10px;overflow:hidden">
@@ -184,6 +184,7 @@ if (jn_logged()) $signSt = jn_sign_official();
 
   <div class="jn-row" style="margin-top:16px">
     <a class="jn-btn ghost sm" href="./tool.php"><?php echo jn_icon('home', 15); ?>返回面板</a>
+    <button class="jn-btn ghost sm" onclick="forceSign()" title="忽略本地“已签到”判断，直接让官方再裁决一次">强制再签一次</button>
     <a class="jn-btn ghost sm" href="./signin.php?probe=1" title="签到自检：把签名桥、登录、官方状态一次性列出来">自检</a>
   </div>
   <?php endif; ?>
@@ -256,7 +257,10 @@ function forceSign() {
 
 function runAll() {
   if (running) return;
-  if (SIGNED_TODAY) { el('hint').textContent = '今天已经签过了，不用再签一次'; return; }
+  if (SIGNED_TODAY) {
+    /* 已经签过也允许再跑一轮：每个板块都会带 resign=1 让官方重新裁决 */
+    el('hint').textContent = '今天已签过，仍按板块逐个强制再签一次';
+  }
   if (!CATS.length) { el('hint').textContent = '没有读到板块列表，请返回重进本页'; return; }
   if (idx >= CATS.length) { idx = 0; okN = 0; failN = 0; setProgress(0); }
 
@@ -328,7 +332,8 @@ function step() {
     }
   }, 3500);
 
-  fetch('./signin.php?one=' + c.id, { credentials: 'same-origin' })
+  /* resign=1：每个板块都真的向官方发一次，不被本地「今天已签」拦住 */
+  fetch('./signin.php?one=' + c.id + '&resign=1', { credentials: 'same-origin' })
     .then(function (r) {
       return r.text().then(function (t) {
         try { return JSON.parse(t); } catch (e) {
@@ -339,48 +344,34 @@ function step() {
     .then(function (j) {
       clearTimeout(slowTimer);
       if (j.need_app) {
-        addLog('签到', false, '官方要求 App 原生签名，网页版签不了 —— 请用 APK 点签到');
+        addLog(c.name, false, '这个环境没有官方签名库，签不了');
         el('hint').textContent = '网页版签不了：官方接口现在必须原生签名';
         el('sum').textContent = '受限 · 请用 APK 签到';
         el('sum').style.color = '#e0a33a';
         stopFlag = true; finish();
         return;
       }
-      if (j.ok) okN++; else failN++;
-      /* 官方是「每天一次」：一次成功就等于今天签完了，不用再刷剩下 31 个板块 */
       if (j.ok) {
-        addLog('签到', true, j.msg + (j.days ? '，连续 ' + j.days + ' 天' : ''));
-        idx = CATS.length; setProgress(idx);
-        el('hint').textContent = '今天已经签完了';
-        el('sum').textContent = '完成 · 已签到';
-        el('sum').style.color = '#38c172';
-        running = false; setRunning(false);
-        return;
+        okN++;
+        addLog(c.name, true, j.msg + (j.days ? '，连续 ' + j.days + ' 天' : ''));
+      } else if (j.already) {
+        okN++;
+        addLog(c.name, true, '这个板块今天已经签过了');
+      } else {
+        failN++;
+        addLog(c.name, false, j.msg || '签到失败');
       }
-      /* 官方说今日已签：直接把整轮收掉，不要继续一个个刷接口 */
-      if (j.signed_today) {
-        SIGNED_TODAY = true;
-        addLog('今日签到', true, '今天已经签到' + (j.days ? '，连续 ' + j.days + ' 天' : ''));
-        idx = CATS.length;
-        setProgress(idx);
-        finish();
-        return;
-      }
-      /* 签到是「每天一次」，第一次没成就没必要再刷剩下 31 个板块，直接停并把原因留在屏幕上 */
-      addLog(c.name, false, j.msg || '签到失败');
-      el('hint').textContent = '没签上：' + (j.msg || '官方没给原因');
-      el('sum').textContent = '失败 · 已停止';
-      el('sum').style.color = '#e35b5b';
-      stopFlag = true; finish();
-      return;
+      idx++; setProgress(idx);
+      el('sum').textContent = '进行中 · 成功 ' + okN + ' · 失败 ' + failN;
+      el('sum').style.color = '#9ec7ff';
+      waitThenStep();
     })
     .catch(function () {
       clearTimeout(slowTimer);
       failN++; addLog(c.name, false, '连接失败（页面没拿到返回）');
-      el('hint').textContent = '连接失败：没拿到服务端返回，先重开一下 APK 再试';
-      el('sum').textContent = '失败 · 已停止';
-      el('sum').style.color = '#e35b5b';
-      stopFlag = true; finish();
+      idx++; setProgress(idx);
+      el('sum').textContent = '进行中 · 成功 ' + okN + ' · 失败 ' + failN;
+      waitThenStep();
     });
 }
 function finish() {
