@@ -16,8 +16,8 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.6.7，逐板块签到 + 覆盖安装保登录态 + 算法探测 | PENDING |
-| 网页部署包 | 整站源码 zip（12.9MB，含资源） | PENDING |
+| Android APK | v2.6.7，逐板块签到 + 覆盖安装保登录态 + 算法探测 | https://aka.doubaocdn.com/s/AWLgqFbU6C |
+| 网页部署包 | 整站源码 zip（12.9MB，含资源） | https://aka.doubaocdn.com/s/c1hXSoNshV |
 | 上一版 APK | v2.6.6（强制再签） | https://aka.doubaocdn.com/s/XG12vGVR94 |
 
 ## v2.6.7 更新（逐板块签到 / 覆盖安装不丢账号 / 算法探测）
