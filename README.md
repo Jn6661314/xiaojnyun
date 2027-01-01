@@ -16,8 +16,8 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.6.8，签到改官方 POST 形状（sign 进表单体） | PENDING |
-| 网页部署包 | 整站源码 zip（12.9MB，含资源） | PENDING |
+| Android APK | v2.6.8，签到改官方 POST 形状（sign 进表单体） | https://aka.doubaocdn.com/s/nTVwqDjV8r |
+| 网页部署包 | 整站源码 zip（12.9MB，含资源） | https://aka.doubaocdn.com/s/Cc1NblM8UZ |
 | 上一版 APK | v2.6.6（强制再签） | https://aka.doubaocdn.com/s/XG12vGVR94 |
 
 ## v2.6.8 更新（签到请求形状对齐官方：sign 进 POST 表单体）
