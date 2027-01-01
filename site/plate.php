@@ -62,8 +62,6 @@ $category_data .= <<<EOF
 <section class="mdui-row-xs-2 mdui-row-gapless" style="margin-right: 0px;margin-left: 0px;">
 <div class="mdui-col"><a href="javascript:mdui.alert('作者完善，功能遥遥无期');" class="mdui-btn mdui-btn-block mdui-color-grey-100 mdui-ripple" style="border-radius: 0px;">达人堂（未开放）</a></div>
 <div class="mdui-col"><a href="javascript:mdui.alert('都有一键签到了，单独签到无需使用');" class="mdui-btn mdui-btn-block mdui-color-grey-100 mdui-ripple" style="border-radius: 0px;">签到（未开放）</a></div>
-<div class="mdui-col"><a href="javascript:;" onclick="jumpPost($cat_id)" class="mdui-btn mdui-btn-block mdui-color-grey-100 mdui-ripple" style="border-radius: 0px;">葫芦侠(APP内)打开板块</a></div>
-<div class="mdui-col"><a href="javascript:;" onclick="post($cat_id)" class="mdui-btn mdui-btn-block mdui-color-grey-100 mdui-ripple" style="border-radius: 0px;">葫芦侠(APP内)打开发帖</a></div>
 </section>
 <section class="mdui-list mdui-color-white">
 $weightAndTopPost_description

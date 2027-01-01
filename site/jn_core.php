@@ -14,6 +14,8 @@ define('JN_CORE', '1.0');
 error_reporting(E_ALL & ~E_NOTICE & ~E_DEPRECATED & ~E_WARNING);
 
 define('JN_HOST', 'https://floor.huluxia.com');
+define('JN_APP_VER', '2.7.0');
+define('JN_REPO', 'Jn6661314/xiaojnyun');
 define('JN_SALT', 'dc9ae0b1c8bae7ccf421cd1607bc3b14');
 define('JN_DEVICE', '[d]jn-0000-4a7c-9c1e-8f2b6d5a1c33');
 define('JN_UA', 'okhttp/3.12.0');
@@ -256,7 +258,20 @@ function jn_post_create($title, $detail, $images, $catId, $tagId)
     $last = null;
     foreach (array('4.1.8', '4.2.2') as $v) {
         $r = jn_curl(JN_HOST . '/post/create/ANDROID/' . $v, $qs);
-        if (isset($r['status']) && $r['status'] == 1) return $r;
+        if (isset($r['status']) && $r['status'] == 1) {
+            /* 发帖成功要走「打开刚发的帖子」，这里把帖子 ID 归一化出来 */
+            $pid = '';
+            foreach (array('postID', 'postId', 'post_id', 'pid', 'id') as $k) {
+                if (!empty($r[$k])) { $pid = (string)$r[$k]; break; }
+            }
+            if ($pid === '' && !empty($r['post']) && is_array($r['post'])) {
+                foreach (array('postID', 'postId', 'id') as $k) {
+                    if (!empty($r['post'][$k])) { $pid = (string)$r['post'][$k]; break; }
+                }
+            }
+            $r['_post_id'] = $pid;
+            return $r;
+        }
         $last = $r;
         if (is_array($r) && isset($r['code']) && (int)$r['code'] === 104) break;
     }
@@ -717,10 +732,14 @@ function jn_logged()
     return jn_key() !== '';
 }
 
-function jn_set_user($key, $uid, $name)
+function jn_set_user($key, $uid, $name, $phone = '')
 {
     $exp = time() + 86400 * 30;
-    foreach (array('ekey' => $key, '_key' => $key, 'uid' => $uid, 'name' => $name) as $k => $v) {
+    /* 老页面认的是 phone / key 这几个 cookie，不补上的话它们会直接 302 去 login.php */
+    if ($phone === '' && preg_match('/^1\d{10}$/', (string)$name)) $phone = (string)$name;
+    $jar = array('ekey' => $key, '_key' => $key, 'key' => $key, 'uid' => $uid, 'name' => $name);
+    if ($phone !== '') $jar['phone'] = $phone;
+    foreach ($jar as $k => $v) {
         if (PHP_VERSION_ID >= 70300) {
             setcookie($k, $v, array('expires' => $exp, 'path' => '/', 'httponly' => false, 'samesite' => 'Lax'));
         } else {
@@ -729,8 +748,10 @@ function jn_set_user($key, $uid, $name)
     }
     $_COOKIE['ekey'] = $key;
     $_COOKIE['_key'] = $key;
+    $_COOKIE['key'] = $key;
     $_COOKIE['uid'] = $uid;
     $_COOKIE['name'] = $name;
+    if ($phone !== '') $_COOKIE['phone'] = $phone;
 }
 
 function jn_logout()
@@ -754,7 +775,7 @@ function jn_login($account, $password)
     );
     if (isset($r['status']) && $r['status'] == 1 && !empty($r['_key'])) {
         $f = jn_user_fields($r);
-        jn_set_user($r['_key'], (string)$f['uid'], $f['nick'] !== '' ? $f['nick'] : $account);
+        jn_set_user($r['_key'], (string)$f['uid'], $f['nick'] !== '' ? $f['nick'] : $account, $account);
         $exp = time() + 86400 * 30;
         foreach (array('key' => $r['_key'], 'phone' => $account) as $ck => $cv) {
             if (PHP_VERSION_ID >= 70300) setcookie($ck, $cv, array('expires' => $exp, 'path' => '/', 'samesite' => 'Lax'));
@@ -863,7 +884,7 @@ function jn_login_vcode($account, $code)
 
     if ($r) {
         $f = jn_user_fields($r);
-        jn_set_user($r['_key'], (string)$f['uid'], $f['nick'] !== '' ? $f['nick'] : $account);
+        jn_set_user($r['_key'], (string)$f['uid'], $f['nick'] !== '' ? $f['nick'] : $account, $account);
         $exp = time() + 86400 * 30;
         foreach (array('key' => $r['_key'], 'phone' => $account) as $ck => $cv) {
             if (PHP_VERSION_ID >= 70300) setcookie($ck, $cv, array('expires' => $exp, 'path' => '/', 'samesite' => 'Lax'));
@@ -1070,11 +1091,11 @@ function jn_sign_calc($mode, $str)
 }
 
 /* 发一次签到请求：官方的形状是 POST，cat_id/time 在 query，sign 在表单体 */
-function jn_signin_send($catId, $t, $sign)
+function jn_signin_send($catId, $t, $sign, $key = null)
 {
     $q = jn_pub();
     $q['device_code'] = jn_device();
-    $q['_key'] = jn_key();
+    $q['_key'] = $key === null ? jn_key() : (string)$key;
     $q['cat_id'] = (string)$catId;
     $q['time'] = $t;
     return jn_curl(JN_HOST . '/user/signin/ANDROID/4.2.6?' . http_build_query($q), 'sign=' . rawurlencode($sign));
@@ -1089,7 +1110,7 @@ function jn_signin_ok_resp($r)
 }
 
 /* 单板块签到：没锁定模式时把候选挨个试一遍（最多 5 发），试中即锁定 */
-function jn_signin($catId = 0)
+function jn_signin($catId = 0, $key = null)
 {
     $catId = (int)$catId;
     if ($catId <= 0) {
@@ -1110,7 +1131,7 @@ function jn_signin($catId = 0)
             $tried[] = array('mode' => $m['id'], 'msg' => '签名算不出来（原生库不在）');
             continue;
         }
-        $r = jn_signin_send($catId, $t, $sign);
+        $r = jn_signin_send($catId, $t, $sign, $key);
         $tried[] = array('mode' => $m['id'], 'msg' => (isset($r['msg']) ? (string)$r['msg'] : '') . ' #' . (isset($r['code']) ? $r['code'] : '?'));
         if (jn_signin_ok_resp($r)) {
             if ($locked === '') jn_signmode_set($m['id']);   /* 试中即锁定，后面板块不再试 */
@@ -1893,4 +1914,324 @@ function jn_gen_posts($n, $style)
 /* 页面只要 require 本文件，就会自动获得统一 UI */
 if (!defined('JN_NO_UI') && PHP_SAPI !== 'cli') {
     ob_start('jn_inject_ui');
+}
+
+/* ---------------- 多账号签到 / 更新检查 / 热更新 ---------------- */
+
+/* 原始拉取（不解 JSON，用于下载 APK、zip） */
+function jn_http_raw($url, $noVerify = false)
+{
+    $ch = curl_init();
+    curl_setopt($ch, CURLOPT_URL, $url);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 120);
+    curl_setopt($ch, CURLOPT_FOLLOWLOCATION, 1);
+    curl_setopt($ch, CURLOPT_USERAGENT, 'jn-toolbox/' . JN_APP_VER);
+    $ca = dirname(__FILE__) . '/cert.pem';
+    if (!$noVerify && is_readable($ca)) curl_setopt($ch, CURLOPT_CAINFO, $ca);
+    if ($noVerify) {
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+    }
+    $raw = curl_exec($ch);
+    $err = curl_error($ch);
+    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if (($raw === false || $raw === '') && !$noVerify) return jn_http_raw($url, true);
+    if ($raw === false || $raw === '') return array('err' => $err !== '' ? $err : 'HTTP ' . $code);
+    return $raw;
+}
+
+/* 直接落盘的下载（包大，别整个读进内存） */
+function jn_http_download($url, $file, $noVerify = false)
+{
+    $fp = @fopen($file, 'wb');
+    if (!$fp) return array('err' => '写不了文件');
+    $ch = curl_init();
+    curl_setopt($ch, CURLOPT_URL, $url);
+    curl_setopt($ch, CURLOPT_FILE, $fp);
+    curl_setopt($ch, CURLOPT_FOLLOWLOCATION, 1);
+    curl_setopt($ch, CURLOPT_MAXREDIRS, 8);
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 15);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 600);
+    curl_setopt($ch, CURLOPT_USERAGENT, 'jn-toolbox/' . JN_APP_VER);
+    $ca = dirname(__FILE__) . '/cert.pem';
+    if (!$noVerify && is_readable($ca)) curl_setopt($ch, CURLOPT_CAINFO, $ca);
+    if ($noVerify) {
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+    }
+    curl_exec($ch);
+    $err = curl_error($ch);
+    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    fclose($fp);
+    $size = @filesize($file);
+    if ($size < 1024 || $code >= 400) {
+        if (!$noVerify) return jn_http_download($url, $file, true);
+        @unlink($file);
+        return array('err' => $err !== '' ? $err : 'HTTP ' . $code);
+    }
+    return array('ok' => 1, 'size' => $size);
+}
+
+/* 单个账号：登录拿新令牌 → 全板块签一遍 */
+function jn_multi_sign_acc(array $acc, $cats = null, $gap = 150000)
+{
+    $cats = $cats === null ? jn_cats_all() : $cats;
+    $pwd = jn_acc_crypt(isset($acc['pwd']) ? $acc['pwd'] : '', true);
+    $key = '';
+    $nick = isset($acc['nick']) && $acc['nick'] !== '' ? $acc['nick'] : $acc['account'];
+    $r = null;
+    if ($pwd !== '') {
+        $r = jn_login($acc['account'], $pwd);
+        if (isset($r['status']) && $r['status'] == 1) {
+            $key = (string)$r['_key'];
+            $f = jn_user_fields($r);
+            if ($f['nick'] !== '') $nick = $f['nick'];
+            jn_acc_save($acc['account'], $pwd, array(
+                'uid' => $f['uid'], 'nick' => $f['nick'] !== '' ? $f['nick'] : $acc['account'],
+                'level' => $f['level'], 'key' => $key,
+            ));
+        }
+    }
+    if ($key === '' && !empty($acc['key'])) $key = (string)$acc['key'];
+    if ($key === '') {
+        return array('account' => $acc['account'], 'nick' => $nick, 'ok' => 0,
+            'fail' => 0, 'exp' => 0, 'err' => '本地密码解不开，也没有可用令牌');
+    }
+
+    $ok = 0; $fail = 0; $exp = 0; $bad = array();
+    foreach ($cats as $cid => $cname) {
+        $sr = jn_signin((int)$cid, $key);
+        if (jn_signin_ok_resp($sr)) {
+            $ok++;
+            $exp += isset($sr['experienceVal']) ? (int)$sr['experienceVal'] : 0;
+        } else {
+            $fail++;
+            $bad[] = $cname . '：' . (isset($sr['msg']) ? $sr['msg'] : '失败');
+        }
+        if ($gap) usleep($gap);
+    }
+    return array(
+        'account' => $acc['account'],
+        'nick' => $nick,
+        'ok' => $ok, 'fail' => $fail, 'exp' => $exp, 'bad' => array_slice($bad, 0, 3),
+    );
+}
+
+/* ---------------- 检查更新 ---------------- */
+function jn_update_file()
+{
+    return jn_data_dir() . '/update.json';
+}
+
+function jn_update_cache()
+{
+    $f = jn_update_file();
+    if (!is_file($f)) return null;
+    $j = json_decode((string)@file_get_contents($f), true);
+    return is_array($j) ? $j : null;
+}
+
+/* 拉 GitHub Release 最新版；$force 时忽略 6 小时缓存 */
+function jn_update_check($force = false)
+{
+    $c = jn_update_cache();
+    if (!$force && is_array($c) && isset($c['ts']) && time() - (int)$c['ts'] < 21600 && !empty($c['tag'])) return $c;
+
+    /* 先读仓库根目录的 version.json（raw 不走 API 限流），读不到再去问 release API */
+    $err = '解析失败';
+    $j = null;
+    $raw = jn_http_raw('https://raw.githubusercontent.com/' . JN_REPO . '/main/version.json?t=' . time());
+    if (!is_array($raw)) {
+        $t = json_decode($raw, true);
+        if (is_array($t) && (!empty($t['ver']) || !empty($t['tag']))) $j = $t;
+    } else {
+        $err = $raw['err'];
+    }
+
+    if (!is_array($j)) {
+        $raw2 = jn_http_raw('https://api.github.com/repos/' . JN_REPO . '/releases/latest');
+        if (!is_array($raw2)) {
+            $t2 = json_decode($raw2, true);
+            if (is_array($t2) && !empty($t2['tag_name'])) {
+                $j = array(
+                    'tag' => $t2['tag_name'],
+                    'name' => isset($t2['name']) ? $t2['name'] : '',
+                    'body' => isset($t2['body']) ? $t2['body'] : '',
+                    'url' => isset($t2['html_url']) ? $t2['html_url'] : '',
+                    'assets' => isset($t2['assets']) ? $t2['assets'] : array(),
+                    '_api' => 1,
+                );
+            }
+        } else {
+            $err = $raw2['err'];
+        }
+    }
+
+    if (!is_array($j)) {
+        if (is_array($c) && !empty($c['tag'])) return $c;   /* 拉不到就用旧缓存 */
+        return array('tag' => '', 'err' => $err);
+    }
+
+    $assets = array();
+    if (!empty($j['assets'])) {
+        foreach ($j['assets'] as $a) {
+            $url = isset($a['browser_download_url']) ? $a['browser_download_url'] : (isset($a['url']) ? $a['url'] : '');
+            if ($url === '') continue;
+            $assets[] = array(
+                'name' => isset($a['name']) ? (string)$a['name'] : '',
+                'url' => (string)$url,
+                'size' => isset($a['size']) ? (int)$a['size'] : 0,
+            );
+        }
+    }
+    $tag = !empty($j['tag']) ? (string)$j['tag'] : (isset($j['tag_name']) ? (string)$j['tag_name'] : '');
+    if ($tag !== '' && strpos($tag, 'v') !== 0) $tag = 'v' . ltrim($tag, 'Vv');
+    $out = array(
+        'tag' => $tag,
+        'ver' => isset($j['ver']) ? (string)$j['ver'] : preg_replace('/^v/', '', $tag),
+        'name' => isset($j['name']) ? (string)$j['name'] : '',
+        'body' => isset($j['body']) ? (string)$j['body'] : '',
+        'url' => isset($j['url']) ? (string)$j['url'] : (isset($j['html_url']) ? (string)$j['html_url'] : ''),
+        'assets' => $assets,
+        'cdndl' => isset($j['cdndl']) && is_array($j['cdndl']) ? $j['cdndl'] : array(),
+        'ts' => time(),
+    );
+    @file_put_contents(jn_update_file(), json_encode($out, JSON_UNESCAPED_UNICODE), LOCK_EX);
+    return $out;
+}
+
+/* 版本号比较：2.7.0 vs 2.6.9 */
+function jn_ver_cmp($a, $b)
+{
+    $a = preg_replace('/[^0-9.]/', '', (string)$a);
+    $b = preg_replace('/[^0-9.]/', '', (string)$b);
+    return version_compare($a === '' ? '0' : $a, $b === '' ? '0' : $b);
+}
+
+function jn_update_has_new($u = null)
+{
+    if (!is_array($u) || empty($u['tag'])) return false;
+    return jn_ver_cmp($u['tag'], JN_APP_VER) > 0;
+}
+
+/* 壳内 www 的真实位置（网页部署返回 ''，那里不需要热更新） */
+function jn_www_root()
+{
+    $up = @dirname(__DIR__);
+    if ($up && $up !== '' && $up !== '/' && is_dir($up . '/php/bin')) return __DIR__;
+    return '';
+}
+
+/* 解压 zip（ZipArchive → PharData → 内置兜底） */
+function jn_unzip($zipFile, $dest)
+{
+    if (!is_dir($dest)) @mkdir($dest, 0755, true);
+    if (class_exists('ZipArchive')) {
+        $z = new ZipArchive();
+        if ($z->open($zipFile) === true) {
+            $ok = $z->extractTo($dest);
+            $z->close();
+            if ($ok) return true;
+        }
+    }
+    if (class_exists('PharData')) {
+        try {
+            $p = new PharData($zipFile);
+            $p->extractTo($dest, null, true);
+            return true;
+        } catch (Throwable $e) {
+        }
+    }
+    return jn_unzip_basic($zipFile, $dest);
+}
+
+/* 兜底解压：扫本地文件头，支持 store / deflate */
+function jn_unzip_basic($zipFile, $dest)
+{
+    $fp = @fopen($zipFile, 'rb');
+    if (!$fp) return false;
+    $n = 0;
+    while (!feof($fp)) {
+        $h = fread($fp, 30);
+        if (strlen($h) < 30 || substr($h, 0, 4) !== "PK\x03\x04") break;
+        $u = unpack('vver/vflag/vmethod/vtime/vdate/Vcrc/Vcsize/Vsize/vnlen/vxlen', substr($h, 4));
+        $name = fread($fp, $u['nlen']);
+        $extra = fread($fp, $u['xlen']);
+        $data = '';
+        if ($u['csize'] > 0) $data = fread($fp, $u['csize']);
+        $path = $dest . '/' . ltrim(str_replace('\\', '/', $name), '/');
+        if (substr($name, -1) === '/') {
+            @mkdir($path, 0755, true);
+        } else {
+            @mkdir(dirname($path), 0755, true);
+            if ($u['method'] == 0) $out = $data;
+            else $out = @gzinflate($data);
+            if ($out !== false) @file_put_contents($path, $out);
+        }
+        $n++;
+    }
+    fclose($fp);
+    return $n > 0;
+}
+
+function jn_rmtree($dir)
+{
+    if (!is_dir($dir)) return;
+    $it = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::CHILD_FIRST
+    );
+    foreach ($it as $f) {
+        if ($f->isDir()) @rmdir($f->getPathname()); else @unlink($f->getPathname());
+    }
+    @rmdir($dir);
+}
+
+/* 热更新：下载网页部署包 → 解压到 www_new → 原 www 备份 → www_new 顶上去 */
+function jn_hot_update($assetUrl)
+{
+    $www = jn_www_root();
+    if ($www === '') return array('ok' => 0, 'msg' => '当前是网页部署环境，直接覆盖源码即可，不用热更新');
+    $tmp = jn_data_dir() . '/upd';
+    if (!is_dir($tmp)) @mkdir($tmp, 0755, true);
+    $zip = realpath($tmp) . '/www.zip';
+
+    $urls = is_array($assetUrl) ? $assetUrl : array($assetUrl);
+    $got = false; $lastErr = '没有可用地址';
+    foreach ($urls as $u) {
+        if (!$u) continue;
+        @unlink($zip);
+        $d = jn_http_download($u, $zip);
+        if (!empty($d['ok'])) { $got = true; break; }
+        $lastErr = $d['err'];
+    }
+    if (!$got) return array('ok' => 0, 'msg' => '下载失败：' . $lastErr);
+
+    $new = dirname($www) . '/www_new';
+    jn_rmtree($new);
+    if (!jn_unzip($zip, $new)) { jn_rmtree($new); @unlink($zip); return array('ok' => 0, 'msg' => '解压失败（包格式不对）'); }
+
+    /* 包如果多套了一层目录，往下找一层真正的站点根 */
+    if (!is_file($new . '/index.php') && !is_file($new . '/tool.php')) {
+        $sub = glob($new . '/*', GLOB_ONLYDIR);
+        if ($sub && (is_file($sub[0] . '/index.php') || is_file($sub[0] . '/tool.php'))) $new = $sub[0];
+    }
+    if (!is_file($new . '/index.php') && !is_file($new . '/tool.php')) {
+        jn_rmtree($new); @unlink($zip);
+        return array('ok' => 0, 'msg' => '包里没有站点文件，已放弃');
+    }
+
+    $bak = dirname($www) . '/www_old_' . date('His');
+    if (!@rename($www, $bak)) { jn_rmtree($new); @unlink($zip); return array('ok' => 0, 'msg' => '旧目录改不了名，可能被占用'); }
+    if (!@rename($new, $www)) {
+        @rename($bak, $www);   /* 顶不上去就还原 */
+        return array('ok' => 0, 'msg' => '新目录顶不上，已还原旧版本');
+    }
+    jn_rmtree($bak);
+    @unlink($zip);
+    return array('ok' => 1, 'msg' => '已更新到最新网页部分，重新打开 App 生效');
 }

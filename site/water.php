@@ -18,7 +18,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['act']) && $_POST['act
     if (isset($r['status']) && $r['status'] == 1) {
         $pid = '';
         foreach (array('postID', 'postId', 'id') as $k) { if (!empty($r[$k])) { $pid = (string)$r[$k]; break; } }
-        echo json_encode(array('ok' => true, 'msg' => '已发到泳池', 'url' => $pid !== '' ? ('https://floor.huluxia.com/post/detail?post_id=' . $pid) : '', 'pid' => $pid), JSON_UNESCAPED_UNICODE);
+        echo json_encode(array(
+            'ok' => true,
+            'msg' => '已发到泳池',
+            /* 页内跳转用 App 自己的帖子页，别把人丢到网页版去 */
+            'url' => $pid !== '' ? ('./post.php?post_id=' . $pid) : '',
+            'web' => $pid !== '' ? ('https://floor.huluxia.com/post/detail?post_id=' . $pid) : '',
+            'pid' => $pid,
+        ), JSON_UNESCAPED_UNICODE);
     } else {
         $msg = isset($r['msg']) ? trim((string)$r['msg']) : '';
         if ($msg === '') $msg = '发布失败';
@@ -281,8 +288,9 @@ function jnPost(title, body, btn, label){
         var tip = document.createElement('div');
         tip.className = 'jn-alert ok';
         tip.style.margin = '8px 0 0';
-        tip.innerHTML = '已发到泳池' + (j.url ? ' · <a href="' + j.url + '" target="_blank">打开帖子</a>' : '');
+        tip.innerHTML = '已发到泳池' + (j.url ? ' · <a href="' + j.url + '">一键打开帖子</a>' : '');
         (btn ? btn.parentNode.parentNode : document.body).appendChild(tip);
+        if (j.url) setTimeout(function(){ location.href = j.url; }, 700);
         setTimeout(function(){ if (btn) btn.textContent = btn.dataset.label || '一键发布'; }, 2600);
       } else {
         var m = (j && j.msg) || '发布失败';
