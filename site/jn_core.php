@@ -14,7 +14,7 @@ define('JN_CORE', '1.0');
 error_reporting(E_ALL & ~E_NOTICE & ~E_DEPRECATED & ~E_WARNING);
 
 define('JN_HOST', 'https://floor.huluxia.com');
-define('JN_APP_VER', '2.7.2');
+define('JN_APP_VER', '2.7.3');
 define('JN_REPO', 'Jn6661314/xiaojnyun');
 define('JN_SALT', 'dc9ae0b1c8bae7ccf421cd1607bc3b14');
 define('JN_DEVICE', '[d]jn-0000-4a7c-9c1e-8f2b6d5a1c33');
@@ -2123,18 +2123,41 @@ function jn_mirror_urls($url)
     $conf = jn_mirror_conf();
     $off = $conf['off'];
     $out = array();
-    $isVer = strpos($url, 'raw.githubusercontent.com') !== false;
-    $list = $isVer && !empty($conf['ver']) ? $conf['ver'] : $conf['raw'];
+
+    /* raw 上的文件（version.json 就是其中一个）：原链接 + 前置代理；能解析出 <repo>/<ref> 的再加一条 jsDelivr
+       注意别拿固定的 @main 模板顶替带 tag 的链接，否则会读到旧 tag 的内容 */
+    if (strpos($url, 'raw.githubusercontent.com') !== false) {
+        $list = array();
+        $list[] = $url;
+        foreach ($conf['raw'] as $tpl) {
+            if (strpos($tpl, '%s') === false) continue;      /* 纯原链接的模板跳过，上面已经加过 */
+            $list[] = str_replace('%s', $url, $tpl);
+        }
+        if (preg_match('#raw\.githubusercontent\.com/+([^/]+)/([^/]+)/([^/]+)/(.+?)(\?.*)?$#i', $url, $m)) {
+            $list[] = 'https://cdn.jsdelivr.net/gh/' . $m[1] . '/' . $m[2] . '@' . $m[3] . '/' . $m[4];
+        }
+        foreach ($list as $u) {
+            $skip = false;
+            foreach ($off as $o) {
+                if ($o !== '' && strpos($u, $o) === 0) { $skip = true; break; }
+            }
+            if (!$skip && !in_array($u, $out, true)) $out[] = $u;
+        }
+        return $out;
+    }
+
+    $list = $conf['raw'];
     foreach ($list as $tpl) {
-        $u = $isVer ? $tpl : str_replace('%s', (string)$url, $tpl);
+        $u = str_replace('%s', (string)$url, $tpl);
         $skip = false;
         foreach ($off as $o) {
             if ($o !== '' && strpos($u, $o) === 0) { $skip = true; break; }
         }
-        if (!$skip) $out[] = $u;
+        if (!$skip && !in_array($u, $out, true)) $out[] = $u;
     }
     return $out;
 }
+
 
 /* 给一个 release 附件地址排出候选下载链：CDN 直链优先，再镜像，最后原地址 */
 function jn_download_urls($url, $cdn = '')
@@ -2176,30 +2199,97 @@ function jn_mirror_probe($url, $timeout = 12, $noVerify = false)
     return array('url' => $url, 'ok' => $ok ? 1 : 0, 'code' => $code, 'ms' => $ms, 'err' => $ok ? '' : ($err !== '' ? $err : 'HTTP ' . $code));
 }
 
+/* 最新 tag：直接啃 github.com/.../releases/latest 的 302 跳转，不用 API（API 匿名天天被限流）
+   拿到 tag 之后再去取 <tag>/version.json —— 这条路径不可变，不会被 raw 的旧缓存骗 */
+function jn_latest_tag()
+{
+    $url = 'https://github.com/' . JN_REPO . '/releases/latest';
+    for ($pass = 0; $pass < 2; $pass++) {
+        $loc = '';
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_URL, $url);
+        curl_setopt($ch, CURLOPT_NOBODY, 1);
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, 0);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 8);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 15);
+        curl_setopt($ch, CURLOPT_USERAGENT, 'jn-toolbox/' . JN_APP_VER);
+        /* 第一次用系统证书；机器上 CA 不全（或 cert.pem 过期）时第二次干脆不验，别为了一个版本号卡住 */
+        if ($pass === 1) {
+            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
+            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+        }
+        curl_setopt($ch, CURLOPT_HEADERFUNCTION, function ($ch, $line) use (&$loc) {
+            if (stripos($line, 'location:') === 0) $loc = trim(substr($line, 9));
+            return strlen($line);
+        });
+        curl_exec($ch);
+        curl_close($ch);
+        if ($loc !== '') {
+            if (preg_match('~/releases/tag/([^/?#]+)~', $loc, $m)) return $m[1];
+            return '';
+        }
+    }
+    return '';
+}
+
+
 function jn_update_check($force = false)
 {
     $c = jn_update_cache();
     if (!$force && is_array($c) && isset($c['ts']) && time() - (int)$c['ts'] < 21600 && !empty($c['tag'])) return $c;
 
-    /* 先读仓库根目录的 version.json（raw 不走 API 限流），读不到再去问 release API */
+    /* 两步走，绕开 raw 的 CDN 旧缓存：
+       1) 先问 releases/latest 拿到最新 tag（API 不缓存）；
+       2) 再按 tag 去取 version.json —— tag 路径写死不会变，不会被上一条缓存的旧内容骗。
+       API 拿不到才退回 main 分支的 version.json。 */
     $err = '解析失败';
     $j = null;
     $via = '';
-    foreach (jn_mirror_urls('https://raw.githubusercontent.com/' . JN_REPO . '/main/version.json') as $src) {
-        $raw = jn_http_raw($src . (strpos($src, '?') === false ? '?t=' : '&t=') . time());
-        if (!is_array($raw)) {
-            $t = json_decode($raw, true);
-            if (is_array($t) && (!empty($t['ver']) || !empty($t['tag']))) { $j = $t; $via = $src; break; }
-            $err = '返回不是 version.json';
+    $tag = '';
+
+    $tag = jn_latest_tag();
+    if ($tag === '') {
+        $api = jn_http_raw('https://api.github.com/repos/' . JN_REPO . '/releases/latest');
+        if (!is_array($api)) {
+            $t = json_decode($api, true);
+            if (is_array($t) && !empty($t['tag_name'])) $tag = (string)$t['tag_name'];
         } else {
-            $err = $raw['err'];
+            $err = $api['err'];
+        }
+    }
+
+    if ($tag !== '') {
+        $u = 'https://raw.githubusercontent.com/' . JN_REPO . '/' . rawurlencode($tag) . '/version.json';
+        foreach (jn_mirror_urls($u) as $src) {
+            $raw = jn_http_raw($src);
+            if (!is_array($raw)) {
+                $t = json_decode($raw, true);
+                if (is_array($t) && (!empty($t['ver']) || !empty($t['tag']))) { $j = $t; $via = $src; break; }
+                $err = '返回不是 version.json';
+            } else {
+                $err = $raw['err'];
+            }
         }
     }
 
     if (!is_array($j)) {
-        $raw2 = jn_http_raw('https://api.github.com/repos/' . JN_REPO . '/releases/latest');
-        if (!is_array($raw2)) {
-            $t2 = json_decode($raw2, true);
+        foreach (jn_mirror_urls('https://raw.githubusercontent.com/' . JN_REPO . '/main/version.json') as $src) {
+            $raw = jn_http_raw($src . (strpos($src, '?') === false ? '?t=' : '&t=') . time());
+            if (!is_array($raw)) {
+                $t = json_decode($raw, true);
+                if (is_array($t) && (!empty($t['ver']) || !empty($t['tag']))) { $j = $t; $via = $src; break; }
+                $err = '返回不是 version.json';
+            } else {
+                $err = $raw['err'];
+            }
+        }
+    }
+
+    if (!is_array($j) && $tag !== '') {
+        /* 连 version.json 都取不到，至少 API 里的 tag / 说明 / 资产能用来判有没有新版 */
+        $api = jn_http_raw('https://api.github.com/repos/' . JN_REPO . '/releases/latest');
+        if (!is_array($api)) {
+            $t2 = json_decode($api, true);
             if (is_array($t2) && !empty($t2['tag_name'])) {
                 $j = array(
                     'tag' => $t2['tag_name'],
@@ -2209,9 +2299,8 @@ function jn_update_check($force = false)
                     'assets' => isset($t2['assets']) ? $t2['assets'] : array(),
                     '_api' => 1,
                 );
+                $via = 'api.github.com';
             }
-        } else {
-            $err = $raw2['err'];
         }
     }
 
@@ -2232,11 +2321,11 @@ function jn_update_check($force = false)
             );
         }
     }
-    $tag = !empty($j['tag']) ? (string)$j['tag'] : (isset($j['tag_name']) ? (string)$j['tag_name'] : '');
-    if ($tag !== '' && strpos($tag, 'v') !== 0) $tag = 'v' . ltrim($tag, 'Vv');
+    $tag2 = !empty($j['tag']) ? (string)$j['tag'] : (isset($j['tag_name']) ? (string)$j['tag_name'] : '');
+    if ($tag2 !== '' && strpos($tag2, 'v') !== 0) $tag2 = 'v' . ltrim($tag2, 'Vv');
     $out = array(
-        'tag' => $tag,
-        'ver' => isset($j['ver']) ? (string)$j['ver'] : preg_replace('/^v/', '', $tag),
+        'tag' => $tag2,
+        'ver' => isset($j['ver']) ? (string)$j['ver'] : preg_replace('/^v/', '', $tag2),
         'name' => isset($j['name']) ? (string)$j['name'] : '',
         'body' => isset($j['body']) ? (string)$j['body'] : '',
         'url' => isset($j['url']) ? (string)$j['url'] : (isset($j['html_url']) ? (string)$j['html_url'] : ''),
@@ -2248,6 +2337,7 @@ function jn_update_check($force = false)
     @file_put_contents(jn_update_file(), json_encode($out, JSON_UNESCAPED_UNICODE), LOCK_EX);
     return $out;
 }
+
 
 /* 版本号比较：2.7.0 vs 2.6.9 */
 function jn_ver_cmp($a, $b)

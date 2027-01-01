@@ -1,24 +1,24 @@
 {
-  "ver": "2.7.2",
-  "tag": "v2.7.2",
-  "name": "v2.7.2 · 审核帖查看 + 国内镜像加速 + 签到节奏自定义",
-  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.7.2",
-  "body": "## v2.7.2（2027-01-01）\n\n**新增**\n- 审核帖：自己的帖子「审核中」和「未通过」两种都能列出来看，点进去读全文和图片。走官方 postaudit 那套接口（普通帖子列表里根本看不到这两种），状态按 status 判：1 审核中，2/7 未通过。\n- 国内镜像加速：检查更新、热更新、APK 下载都会按「CDN 直链 → gh-proxy → ghproxy → ghfast → 原地址」挨个试，谁先通用谁；某个镜像挂了不影响更新。\n- 解析接口 mirror.php：`?list=1` 看镜像清单，`?probe=1&what=ver|asset` 只取 1KB 测每个源的通断和耗时，`?url=<github 链接>` 直接 302 到当前可用直链（只放行 GitHub 域名，不当开放代理）。\n- 更新页新增「镜像测速」按钮，点一下列出每个源 ✅/❌ 和毫秒数，并显示这次更新实际用的是哪个源。\n- 多账号签到新增「签到节奏」：固定间隔 + 随机追加都能自己填（服务端夹 0~10s / 0~30s），带预估耗时，设置记在本地。\n\n**实测**\n- 签到间隔确实生效：同一个账号 32 个板块，gap=0 全程 10 秒，gap=300ms 全程 19 秒，两次都是 32/32 成功、+160 经验。\n- 镜像 probe：raw / jsDelivr / gh-proxy / ghproxy 四个源都是 206，0.7~1.8 秒。\n\n**修复**\n- 「我的帖子」按钮进错页的问题收口（走 mpost.php），帖子兜底页、社区页、控制面板都补了「审核帖」入口。\n",
+  "ver": "2.7.3",
+  "tag": "v2.7.3",
+  "name": "v2.7.3 · 检查更新改按 tag 取版本（修「总是提示旧版」）",
+  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.7.3",
+  "body": "## v2.7.3（2027-01-01）\n\n**修复**\n- 检查更新总是报旧版本：原来读仓库 main 分支的 version.json，被 CDN 缓存在 v2.7.0 上（加 ?t= 也刷不掉）。现在先取最新 tag（跟 github.com/.../releases/latest 的 302 跳转，拿到 v2.7.3），再按 tag 路径取 version.json —— tag 路径不可变，不会被缓存糊住。取 tag 失败才退回 main，最后才退回 API。\n- 顺手修掉取 tag 的两个坑：一是请求带了站点自带的 cert.pem 会报 self-signed certificate，现在先用系统证书、失败再不验；二是匹配 tag 的正则用了 # 当分隔符、字符类里又写了 #，PCRE 直接报 Unknown modifier —— 换成 ~ 分隔符。\n- 镜像链拼接修正：jsDelivr 那条原来拼成 `gh/<user>@<repo>/<ref>/...`，现在正确拼成 `gh/<user>/<repo>@<ref>/<path>`。\n\n**实测**\n- `update.php?json=1` 现在返回 `cur 2.7.3 / tag v2.7.3 / has_new 0`，两个资产大小都对得上。\n- 镜像候选链按「CDN 直链 → gh-proxy → ghproxy → ghfast → jsDelivr → 原址」生成，去重后共 5 条，jsDelivr 链接已正确。\n\n**提示**\n- v2.7.2 那个包里的检查更新还是旧逻辑（永远说自己是 2.7.0），装过 2.7.2 的话直接覆盖装这一版就行。\n",
   "assets": [
     {
-      "name": "xiaojn_v2.7.2.apk",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.2/xiaojn_v2.7.2.apk",
+      "name": "xiaojn_v2.7.3.apk",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.3/xiaojn_v2.7.3.apk",
       "size": 42896761
     },
     {
-      "name": "xiaojn_v2.7.2_web.zip",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.2/xiaojn_v2.7.2_web.zip",
-      "size": 12879211
+      "name": "xiaojn_v2.7.3_web.zip",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.3/xiaojn_v2.7.3_web.zip",
+      "size": 12880161
     }
   ],
   "cdndl": {
-    "apk": "https://aka.doubaocdn.com/s/BzCGTWYGVM",
-    "www": "https://aka.doubaocdn.com/s/z3sZAr3yNm"
+    "apk": "https://aka.doubaocdn.com/s/8zvLVV87Mj",
+    "www": "https://aka.doubaocdn.com/s/sgfsJVlE2U"
   },
-  "ts": 1798779180
+  "ts": 1798779445
 }
