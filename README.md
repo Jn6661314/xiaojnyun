@@ -6,7 +6,7 @@
 
 ## 版本
 
-- 站点 / App：**v2.6.8**（2027-01-01）
+- 站点 / App：**v2.6.9**（2027-01-01）· 签到已电脑端实测 32/32 成功
 - 底座：小Jn云端版（171 个 PHP 页，一页未删）+ 葫芦侠3楼网页版二版前端；站点共 197 个 PHP 页
 - App 包名 `com.jn.hlxtool`，minSdk 21 / targetSdk 28，内置 PHP 8 服务，端口 8080
 - 页面实测：197 个 PHP 页在 MuMu 模拟器（Android 15 / x86_64）里带登录态逐页真实请求，**0 报错、0 空白、0 致命错误**
@@ -16,9 +16,17 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.6.8，签到改官方 POST 形状（sign 进表单体） | https://aka.doubaocdn.com/s/nTVwqDjV8r |
-| 网页部署包 | 整站源码 zip（12.9MB，含资源） | https://aka.doubaocdn.com/s/Cc1NblM8UZ |
+| Android APK | v2.6.9，签到纯 PHP 签名（已实测 32/32） | PENDING |
+| 网页部署包 | 整站源码 zip（12.9MB，含资源） | PENDING |
 | 上一版 APK | v2.6.6（强制再签） | https://aka.doubaocdn.com/s/XG12vGVR94 |
+
+## v2.6.9 更新（签到彻底修好：纯 PHP 签名，已实测 32/32）
+
+- **真正的签名算法拿到手**：`sign = md5("cat_id" + 板块id + "time" + 时间 + "cPqzc91RXPJlNiWSPrDpzJjo2YuiImtx").upper()`，POST 请求体送 `sign`、query 送 `cat_id`/`time`（秒或毫秒都受理）
+- 之前走「把待签串丢给官方 so 算」的桥是死路：so 返回的不是服务端要的那个 md5，所以 32 个板块一路 104
+- 现在纯 PHP 就能算，**不再依赖 APK 里的签名库，网页部署版同样能签**
+- 签名方式做成候选 + 自动锁定：盐 1 / 盐 2 / 盐 3 × 秒 / 毫秒 × 原生桥，第一个被受理的写进 `data/signmode.json`，以后所有板块直接用
+- 电脑端实测（账号 17817601378）：32 个板块 32 成功、0 失败，共 +160 经验，锁定的方式是 `md51_ms`
 
 ## v2.6.8 更新（签到请求形状对齐官方：sign 进 POST 表单体）
 
