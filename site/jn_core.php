@@ -1039,13 +1039,25 @@ function jn_signin($catId = 0)
             'raw' => $r,
         );
     }
-    $p = jn_pub();
-    $p['device_code'] = jn_device();
-    $p['_key'] = jn_key();
-    $p['cat_id'] = (string)$catId;
-    $p['time'] = $t;
-    $p['sign'] = $sign;
-    return jn_curl(JN_HOST . '/user/signin/ANDROID/4.2.6?' . http_build_query($p));
+    /* 官方的形状（module/topic/c.j0 → http/request/a$a）：
+       cat_id / time 用 l() 进 query，sign 用 g() 进 POST 表单体，所以是 POST。
+       以前把 sign 也塞进 query 发 GET，服务端读不到表单里的 sign，一律回 104 参数异常。 */
+    $q = jn_pub();
+    $q['device_code'] = jn_device();
+    $q['_key'] = jn_key();
+    $q['cat_id'] = (string)$catId;
+    $q['time'] = $t;
+    $url = JN_HOST . '/user/signin/ANDROID/4.2.6?' . http_build_query($q);
+    $r = jn_curl($url, 'sign=' . rawurlencode($sign));
+    if (isset($r['status']) && $r['status'] == 1) return $r;
+
+    /* 万一服务端还认老形状，再补一发 query 里的 sign（不影响正常情况） */
+    $q2 = $q;
+    $q2['sign'] = $sign;
+    $r2 = jn_curl(JN_HOST . '/user/signin/ANDROID/4.2.6?' . http_build_query($q2));
+    if (isset($r2['status']) && $r2['status'] == 1) return $r2;
+    $r['alt'] = $r2;
+    return $r;
 }
 
 /* 签到（全部板块：接口列表 ∪ 内置表） */
