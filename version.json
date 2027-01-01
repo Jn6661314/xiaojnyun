@@ -1,24 +1,24 @@
 {
-  "ver": "2.7.7",
-  "tag": "v2.7.7",
-  "name": "v2.7.7 · 瘦身 47%（42.9MB → 22.8MB）+ 去毛玻璃卡顿",
-  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.7.7",
-  "body": "## v2.7.7（2027-01-01）\n\n**APK 体积从 42.9MB 瘦到 22.8MB（-47%）**\n\n1. 最大一块是内置 PHP 运行时里的 `libicudata.so.79`（32MB，压缩后 12.2MB）——它是 ICU 的国际化数据，只有 `intl` 系列函数才读。站点 197 个页面一行 intl 都没用，等于纯压舱石。\n   → 换成一个 16KB 的替身 .so，只导出 `icudt79_dat` 这一个符号让 ICU 库能正常加载，数据块没人读就不占体积。\n   → 顺带首次启动解压从 ~87MB 降到 ~55MB，冷启动明显快一点。\n2. 站点资源瘦身（21MB → 11MB）：\n   - `images/logo.png` 2896×2896、2.1MB，实际只当导航栏小图标用 → 缩到 640 宽转 webp，33KB。\n   - `hm.jpg` 1.0MB → webp 39KB；`xiaogz .png` 559KB → 72KB；`about-us.png` 416KB → 92KB；`ouh.jpg` 273KB → 69KB；`cubes` 大图 → webp。\n   - 删掉 `*.map` 源码映射、`.eot` / SVG 字体 / 与 woff2 重复的 Roboto woff、无人引用的图片。\n\n**顺手治了下卡顿（不额外占体积的部分）**\n- 卡片/输入框上 6 处 `backdrop-filter` 毛玻璃全去掉：老机型每帧都要重算模糊，滚动和首屏都吃这个。\n- 背景图 `background-attachment: fixed` 去掉：固定背景在滚动时整页重绘，安卓上就是掉帧。\n- 首次解压的提示文案里「约 90MB」改成「约 55MB」。\n\n**要注意**\n- 这一版动的是 APK 里的 PHP 运行时，**必须装新 APK**；网页包只能热更新页面，换不掉运行时。\n- intl 相关函数（NumberFormatter / Collator 之类）在这版里不可用——站点本来就没用。\n",
+  "ver": "2.7.8",
+  "tag": "v2.7.8",
+  "name": "v2.7.8 · APK 更新改走外部浏览器下载",
+  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.7.8",
+  "body": "## v2.7.8（2027-01-01）\n\n**修「点更新下载 APK 没反应」**\n\n原因：WebView 里点 .apk 链接只会交给 App 自己的 DownloadManager，系统经常把这条下载拦掉——点了像没反应。\n\n改法（壳层）：\n1. 点下载链接先把 URL 丢给系统外部浏览器（`ACTION_VIEW`），由浏览器负责下载和安装包，进度、通知、断点都归浏览器管，比 WebView 里靠 DownloadManager 稳得多。\n2. 只有机器上根本没有浏览器时，才退回原来的 DownloadManager 兜底，不会出现点了完全没反应。\n\n**要注意**\n- 这次动的是壳，**必须装新 APK**；网页包换不掉这段逻辑。\n- 点下载后会跳到浏览器，请留意浏览器里的下载进度，下完在通知栏/下载列表里点安装。\n",
   "assets": [
     {
-      "name": "xiaojn_v2.7.7.apk",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.7/xiaojn_v2.7.7.apk",
+      "name": "xiaojn_v2.7.8.apk",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.8/xiaojn_v2.7.8.apk",
       "size": 22819197
     },
     {
-      "name": "xiaojn_v2.7.7_web.zip",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.7/xiaojn_v2.7.7_web.zip",
-      "size": 5618385
+      "name": "xiaojn_v2.7.8_web.zip",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.8/xiaojn_v2.7.8_web.zip",
+      "size": 5618376
     }
   ],
   "cdndl": {
-    "apk": "https://aka.doubaocdn.com/s/nQJIAheMH4",
-    "www": "https://aka.doubaocdn.com/s/4yv9aCbUSs"
+    "apk": "https://aka.doubaocdn.com/s/HVhzJW64JU",
+    "www": "https://aka.doubaocdn.com/s/qHHWBhCM2W"
   },
-  "ts": 1798791199
+  "ts": 1798817450
 }

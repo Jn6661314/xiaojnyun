@@ -288,3 +288,9 @@ salt 提取自 4.3.0.7.1 版 `lib/x86_64/libcompressor.so` 字符串常量。val
 ## License
 
 见 LICENSE（GPLv2）。
+
+## v2.7.8 · 点更新下载 APK 没反应 → 改走外部浏览器
+- 壳里 `HlxDownloadListener.onDownloadStart` 改为**先丢给系统浏览器**（`ACTION_VIEW` + `NEW_TASK`），由浏览器下载 APK；只有没有浏览器时才退回 DownloadManager 兜底。
+- 之前的实现是 DownloadManager 优先、异常才跳浏览器，安卓上这条下载常被系统拦掉，表现就是「点了没反应」。
+- 动的是壳，必须装新 APK；网页包换不掉。
+
