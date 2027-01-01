@@ -53,7 +53,12 @@ if (isset($_GET['one'])) {
             $msg = isset($r['msg']) ? trim((string) $r['msg']) : '';
             $already = ($msg !== '' && (mb_strpos($msg, '已签') !== false || mb_strpos($msg, '签过') !== false || mb_strpos($msg, '重复') !== false));
             $ok = (isset($r['status']) && $r['status'] == 1) || $already;
-            if (isset($r['status']) && $r['status'] == '-9') {
+            if (!empty($r['tried']) && is_array($r['tried']) && count($r['tried']) >= 3) {
+                /* 所有签名方式都被官方拒了：别再一个板块一个板块地撞，整轮停掉 */
+                $out = array('ok' => false, 'allfail' => 1, 'cid' => $cid,
+                    'msg' => $msg !== '' ? $msg : '所有签名方式都被官方拒绝',
+                    'tried' => $r['tried']);
+            } elseif (isset($r['status']) && $r['status'] == '-9') {
                 /* 网页版没有官方原生签名库，接口必定拒；整轮直接收掉 */
                 $out = array('ok' => false, 'need_app' => true, 'msg' => '官方签到接口现在要求 App 原生签名，网页版签不了',
                     'cid' => $cid, 'signed_today' => jn_signed_today(jn_uid()), 'days' => 0);
@@ -242,6 +247,14 @@ function forceSign() {
     .then(function (t) {
       var j;
       try { j = JSON.parse(t); } catch (e) { j = { ok: false, msg: '服务端返回异常：' + String(t).replace(/\s+/g, ' ').slice(0, 120) }; }
+      if (j.allfail) {
+        addLog(c.name, false, (j.msg || '被官方拒绝') + ' · 已试 ' + (j.tried ? j.tried.length : 0) + ' 种签名');
+        el('hint').textContent = '所有签名方式都被官方拒绝了，先停下来别继续撞接口';
+        el('sum').textContent = '受阻 · 签名不被受理';
+        el('sum').style.color = '#e08a8a';
+        stopFlag = true; finish();
+        return;
+      }
       if (j.need_app) { addLog('强制签到', false, '这个环境没有官方签名库，签不了'); return; }
       addLog('强制签到', !!j.ok, (j.ok ? '官方受理了' : '官方拒绝') + ' · ' + (j.msg || '没给原因') + (j.days ? '（连续 ' + j.days + ' 天）' : ''));
       if (el('sum')) {

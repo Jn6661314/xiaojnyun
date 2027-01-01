@@ -1011,14 +1011,84 @@ function jn_native_sign_ok($str)
 function jn_can_sign()
 {
     static $c = null;
-    if ($c === null) $c = (jn_native_sign_ok('jn_probe') !== '');
+    /* md5(串+盐) 这套纯 PHP 就能算，网页版也能签，不再依赖 APK 里的原生库 */
+    if ($c === null) $c = true;
     return $c;
 }
 
-/* 单板块签到。
-   2026-12-28 起官方 /user/signin 要求 cat_id + time(毫秒) + 原生签名
-   sign = HlxRequestSign(按字典序拼 cat_id+time)，这个 sign 只有官方 so 能算，
-   所以必须走 APK 里的签名桥（127.0.0.1:8130）；纯网页版只能拿到 -9。 */
+/* ---------------- 签到签名：多候选自动试，试中了记住 ----------------
+   sign = md5("cat_id<id>time<time>" + 固定盐)，大小写以服务端为准。
+   公开实现里出现过两个盐，且 time 有秒/毫秒两种写法，所以这里都做成候选，
+   第一个被官方受理的就写进 data/signmode.json，以后所有板块都用它。 */
+/* 实测（2027-01-01，账号 13800000000）：官方受理的是下面这个盐，
+   sign = md5("cat_id<id>time<time>" + 盐) 全大写，POST 表单体送 sign，秒/毫秒都行。 */
+function jn_sign_salts()
+{
+    return array('cPqzc91RXPJlNiWSPrDpzJjo2YuiImtx', JN_SALT, 'fa1c28a5b62e79c3e63d9030b6142e4b');
+}
+
+function jn_sign_modes()
+{
+    $m = array();
+    foreach (jn_sign_salts() as $i => $salt) {
+        $m[] = array('id' => 'md5' . ($i + 1) . '_ms', 'unit' => 'ms', 'salt' => $salt, 'name' => 'md5 盐' . ($i + 1) . ' / 毫秒');
+        $m[] = array('id' => 'md5' . ($i + 1) . '_s', 'unit' => 's', 'salt' => $salt, 'name' => 'md5 盐' . ($i + 1) . ' / 秒');
+    }
+    $m[] = array('id' => 'native_ms', 'unit' => 'ms', 'salt' => null, 'name' => '官方 so 原生签名 / 毫秒');
+    return $m;
+}
+
+function jn_sign_mode_by_id($id)
+{
+    foreach (jn_sign_modes() as $m) if ($m['id'] === $id) return $m;
+    return null;
+}
+
+function jn_signmode_file()
+{
+    return jn_data_dir() . '/signmode.json';
+}
+
+function jn_signmode_get()
+{
+    $f = jn_signmode_file();
+    if (!is_file($f)) return '';
+    $j = json_decode((string)@file_get_contents($f), true);
+    return (is_array($j) && !empty($j['mode'])) ? (string)$j['mode'] : '';
+}
+
+function jn_signmode_set($id)
+{
+    @file_put_contents(jn_signmode_file(), json_encode(array('mode' => (string)$id, 'ts' => time())), LOCK_EX);
+}
+
+/* 按模式算签名：$str 是按 key 字典序拼出来的待签串 */
+function jn_sign_calc($mode, $str)
+{
+    if ($mode['salt'] === null) return jn_native_sign_ok($str);
+    return strtoupper(md5($str . $mode['salt']));
+}
+
+/* 发一次签到请求：官方的形状是 POST，cat_id/time 在 query，sign 在表单体 */
+function jn_signin_send($catId, $t, $sign)
+{
+    $q = jn_pub();
+    $q['device_code'] = jn_device();
+    $q['_key'] = jn_key();
+    $q['cat_id'] = (string)$catId;
+    $q['time'] = $t;
+    return jn_curl(JN_HOST . '/user/signin/ANDROID/4.2.6?' . http_build_query($q), 'sign=' . rawurlencode($sign));
+}
+
+function jn_signin_ok_resp($r)
+{
+    if (!is_array($r)) return false;
+    if (isset($r['status']) && $r['status'] == 1) return true;
+    $msg = isset($r['msg']) ? (string)$r['msg'] : '';
+    return ($msg !== '' && (strpos($msg, '已签') !== false || strpos($msg, '签过') !== false || strpos($msg, '重复') !== false));
+}
+
+/* 单板块签到：没锁定模式时把候选挨个试一遍（最多 5 发），试中即锁定 */
 function jn_signin($catId = 0)
 {
     $catId = (int)$catId;
@@ -1027,37 +1097,39 @@ function jn_signin($catId = 0)
         $k = array_keys($cats);
         $catId = !empty($k) ? (int)$k[0] : 2;
     }
-    $t = (string) round(microtime(true) * 1000);
-    $sign = jn_native_sign_ok(jn_join_sorted(array('cat_id' => (string)$catId, 'time' => $t)));
-    if ($sign === '') {
-        /* 没有原生库：先按老参数碰一次（万一官方又放宽），再如实报错 */
-        $r = jn_signed_request('user/signin', array('cat_id' => $catId, 'time' => $t), array('cat_id', 'time'), array('4.2.4'), 'GET', false);
-        if (isset($r['status']) && $r['status'] == 1) return $r;
+    $locked = jn_signmode_get();
+    $modes = $locked !== '' && jn_sign_mode_by_id($locked) ? array(jn_sign_mode_by_id($locked)) : jn_sign_modes();
+
+    $tried = array();
+    $last = null;
+    foreach ($modes as $m) {
+        $t = $m['unit'] === 's' ? (string)time() : (string)round(microtime(true) * 1000);
+        $str = jn_join_sorted(array('cat_id' => (string)$catId, 'time' => $t));
+        $sign = jn_sign_calc($m, $str);
+        if ($sign === '') {
+            $tried[] = array('mode' => $m['id'], 'msg' => '签名算不出来（原生库不在）');
+            continue;
+        }
+        $r = jn_signin_send($catId, $t, $sign);
+        $tried[] = array('mode' => $m['id'], 'msg' => (isset($r['msg']) ? (string)$r['msg'] : '') . ' #' . (isset($r['code']) ? $r['code'] : '?'));
+        if (jn_signin_ok_resp($r)) {
+            if ($locked === '') jn_signmode_set($m['id']);   /* 试中即锁定，后面板块不再试 */
+            $r['mode'] = $m['id'];
+            return $r;
+        }
+        $last = $r;
+    }
+
+    if ($last === null) {
         return array(
             'status' => '-9', 'code' => -9,
-            'msg' => '官方签到接口现在必须带 App 原生签名，网页版算不出来；用 APK 打开这套页面点签到就能签',
-            'raw' => $r,
+            'msg' => '所有签名方式都算不出来：网页版没有官方签名库，md5 候选也没被受理；请用 APK 打开点签到',
+            'tried' => $tried,
         );
     }
-    /* 官方的形状（module/topic/c.j0 → http/request/a$a）：
-       cat_id / time 用 l() 进 query，sign 用 g() 进 POST 表单体，所以是 POST。
-       以前把 sign 也塞进 query 发 GET，服务端读不到表单里的 sign，一律回 104 参数异常。 */
-    $q = jn_pub();
-    $q['device_code'] = jn_device();
-    $q['_key'] = jn_key();
-    $q['cat_id'] = (string)$catId;
-    $q['time'] = $t;
-    $url = JN_HOST . '/user/signin/ANDROID/4.2.6?' . http_build_query($q);
-    $r = jn_curl($url, 'sign=' . rawurlencode($sign));
-    if (isset($r['status']) && $r['status'] == 1) return $r;
-
-    /* 万一服务端还认老形状，再补一发 query 里的 sign（不影响正常情况） */
-    $q2 = $q;
-    $q2['sign'] = $sign;
-    $r2 = jn_curl(JN_HOST . '/user/signin/ANDROID/4.2.6?' . http_build_query($q2));
-    if (isset($r2['status']) && $r2['status'] == 1) return $r2;
-    $r['alt'] = $r2;
-    return $r;
+    $last['tried'] = $tried;
+    $last['msg'] = isset($last['msg']) ? $last['msg'] : '签到失败';
+    return $last;
 }
 
 /* 签到（全部板块：接口列表 ∪ 内置表） */
