@@ -1965,9 +1965,12 @@ function jn_http_download($url, $file, $noVerify = false)
     curl_exec($ch);
     $err = curl_error($ch);
     $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $down = (float)curl_getinfo($ch, CURLINFO_SIZE_DOWNLOAD);
     curl_close($ch);
     fclose($fp);
+    clearstatcache(true, $file);   /* 不 clear 的话 filesize 拿到的是刚 fopen 那会儿的 0，白白当成下载失败 */
     $size = @filesize($file);
+    if ($size === false || $size < $down) $size = (int)$down;
     if ($size < 1024 || $code >= 400) {
         if (!$noVerify) return jn_http_download($url, $file, true);
         @unlink($file);
