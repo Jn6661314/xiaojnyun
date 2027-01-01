@@ -1,28 +1,50 @@
 <?php
-/* 签到签名算法探测：把几种可能的签名串都真发一次给官方，看哪条被受理。
+/* 签到请求形状探测：sign 到底该放哪（query / POST 表单体 / 都放），各发一次看官方认哪个。
    只有在 APK 里跑得动（签名桥 127.0.0.1:8130）。 */
 require_once __DIR__ . '/jn_core.php';
 require_once __DIR__ . '/ui.php';
 
 $run = !empty($_GET['run']);
 
-function jn_alg_try($catId, $extra, $path, $method = 'GET', $timeMode = 'ms')
+/* $mode: post_body 官方形状(query 放参数、体放 sign) / post_both / post_all_body / get_query / post_nokey / post_427 */
+function jn_alg_try($catId, $mode, $path = '/user/signin/ANDROID/4.2.6')
 {
-    $t = $timeMode === 's' ? (string) time() : (string) round(microtime(true) * 1000);
-    $map = array('cat_id' => (string) $catId, 'time' => $t);
-    if (is_array($extra)) $map = array_merge($map, $extra);
-    $sign = jn_native_sign_ok(jn_join_sorted($map));
-    if ($sign === '') return array('sign' => '', 'status' => '-9', 'msg' => '签名桥不可用');
-    $p = jn_pub();
-    $p['device_code'] = jn_device();
-    $p['_key'] = jn_key();
-    foreach ($map as $k => $v) $p[$k] = $v;
-    $p['sign'] = $sign;
-    $url = JN_HOST . $path;
-    if ($method === 'POST') {
-        $r = jn_curl($url . '?' . http_build_query($p), $p);
-    } else {
-        $r = jn_curl($url . '?' . http_build_query($p));
+    $t = (string) round(microtime(true) * 1000);
+    $sign = jn_native_sign_ok(jn_join_sorted(array('cat_id' => (string) $catId, 'time' => $t)));
+    if ($sign === '') return array('sign' => '', 'status' => '-9', 'code' => '', 'msg' => '签名桥不可用');
+
+    $q = jn_pub();
+    $q['device_code'] = jn_device();
+    $q['_key'] = jn_key();
+    $q['cat_id'] = (string) $catId;
+    $q['time'] = $t;
+    $base = JN_HOST . $path;
+
+    switch ($mode) {
+        case 'post_body':
+            $r = jn_curl($base . '?' . http_build_query($q), 'sign=' . rawurlencode($sign));
+            break;
+        case 'post_both':
+            $q['sign'] = $sign;
+            $r = jn_curl($base . '?' . http_build_query($q), 'sign=' . rawurlencode($sign));
+            break;
+        case 'post_all_body':
+            $q['sign'] = $sign;
+            $r = jn_curl($base, http_build_query($q));
+            break;
+        case 'get_query':
+            $q['sign'] = $sign;
+            $r = jn_curl($base . '?' . http_build_query($q));
+            break;
+        case 'post_nokey':
+            unset($q['_key']);
+            $r = jn_curl($base . '?' . http_build_query($q), 'sign=' . rawurlencode($sign));
+            break;
+        case 'post_427':
+            $r = jn_curl(JN_HOST . '/user/signin/ANDROID/4.2.7?' . http_build_query($q), 'sign=' . rawurlencode($sign));
+            break;
+        default:
+            $r = array('status' => '-1', 'msg' => 'unknown mode');
     }
     return array(
         'sign' => $sign,
@@ -38,7 +60,7 @@ function jn_alg_try($catId, $extra, $path, $method = 'GET', $timeMode = 'ms')
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#0a0d11">
-<title>签到算法探测 · 小Jn</title>
+<title>签到形状探测 · 小Jn</title>
 <?php echo jn_ui_css(); ?>
 <style>
 .jn-tb{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
@@ -50,8 +72,8 @@ code{font-size:11.5px;color:#9ec7ff;word-break:break-all}
 </head>
 <body>
 <div class="jn-wrap">
-  <div class="jn-h1">签到算法探测</div>
-  <div class="jn-sub">把几种可能的签名串各发一次给官方 /user/signin，看哪条能过</div>
+  <div class="jn-h1">签到形状探测</div>
+  <div class="jn-sub">同一个签名，只改 sign 放的位置，看官方认哪种</div>
 
   <?php if (!jn_logged()): ?>
     <div class="jn-card"><div class="jn-empty">未登录</div><a class="jn-btn block" href="./login.php">去登录</a></div>
@@ -60,7 +82,7 @@ code{font-size:11.5px;color:#9ec7ff;word-break:break-all}
   <?php else: ?>
     <?php if (!$run): ?>
       <div class="jn-card">
-        <div class="jn-note">这一页会真发 8 次签到请求（每次一个候选算法），官方返回什么原话就记什么。已签过的号可能全被判「已签」，建议换一个今天还没签的号来探测。</div>
+        <div class="jn-note">全发 6 次落在一个板块上，官方每行返回什么原话就记什么。挑一个今天还没签的板块来测更准。</div>
         <a class="jn-btn block" href="./signalg.php?run=1">开始探测</a>
       </div>
     <?php else: ?>
@@ -68,29 +90,27 @@ code{font-size:11.5px;color:#9ec7ff;word-break:break-all}
       $cats = jn_cats_all();
       $cid = 2;
       foreach ($cats as $k => $v) {
-          if (preg_match('/^(3楼|三楼)?活动$/u', trim((string)$v))) continue;
-          $cid = (int) $k; break;
+          if (preg_match('/^(3楼|三楼)?活动$/u', trim((string) $v))) continue;
+          $cid = (int) $k;
+          break;
       }
-      $dev = '[' . jn_device() . ']';
       $cases = array(
-        array('① cat_id+time（当前实现，毫秒）', array(), '/user/signin/ANDROID/4.2.6', 'GET', 'ms'),
-        array('② cat_id+time（秒）', array(), '/user/signin/ANDROID/4.2.6', 'GET', 's'),
-        array('③ cat_id+time+_key', array('_key' => jn_key()), '/user/signin/ANDROID/4.2.6', 'GET', 'ms'),
-        array('④ cat_id+time+device_code', array('device_code' => $dev), '/user/signin/ANDROID/4.2.6', 'GET', 'ms'),
-        array('⑤ cat_id+time+user_id', array('user_id' => (string) jn_uid()), '/user/signin/ANDROID/4.2.6', 'GET', 'ms'),
-        array('⑥ cat_id+time+platform+gkey+app_version', array('platform' => '2', 'gkey' => '000000', 'app_version' => '4.4.1.8'), '/user/signin/ANDROID/4.2.6', 'GET', 'ms'),
-        array('⑦ cat_id+time（POST 提交）', array(), '/user/signin/ANDROID/4.2.6', 'POST', 'ms'),
-        array('⑧ cat_id+time 走 4.5.0 路径', array(), '/user/signin/ANDROID/4.5.0', 'GET', 'ms'),
+        array('① 官方形状：POST，query 带 cat_id/time，体里 sign', 'post_body'),
+        array('② POST，体和 query 都带 sign', 'post_both'),
+        array('③ POST，全部参数都塞表单体', 'post_all_body'),
+        array('④ GET，sign 在 query（旧做法）', 'get_query'),
+        array('⑤ POST 官方形状但不带 _key', 'post_nokey'),
+        array('⑥ POST 官方形状走 4.2.7 路径', 'post_427'),
       );
       ?>
       <div class="jn-card tight">
         <div class="jn-card-t">结果（板块 id = <?php echo $cid; ?>）</div>
         <table class="jn-tb">
-          <tr><th>候选</th><th>官方返回</th></tr>
+          <tr><th>形状</th><th>官方返回</th></tr>
           <?php foreach ($cases as $c) {
-              $r = jn_alg_try($cid, $c[1], $c[2], $c[3], $c[4]);
+              $r = jn_alg_try($cid, $c[1]);
               $ok = (isset($r['status']) && $r['status'] == 1);
-              $txt = 'status=' . $r['status'] . (isset($r['code']) && $r['code'] !== '' ? ' code=' . $r['code'] : '') . ' ' . $r['msg'];
+              $txt = 'status=' . $r['status'] . ($r['code'] !== '' ? ' code=' . $r['code'] : '') . ' ' . $r['msg'];
               ?>
           <tr>
             <td><?php echo htmlspecialchars($c[0], ENT_QUOTES, 'UTF-8'); ?><br><code><?php echo substr(htmlspecialchars($r['sign'], ENT_QUOTES, 'UTF-8'), 0, 24); ?></code></td>
@@ -98,7 +118,7 @@ code{font-size:11.5px;color:#9ec7ff;word-break:break-all}
           </tr>
           <?php } ?>
         </table>
-        <div class="jn-note" style="margin-top:10px">哪一行回 status=1 或「已签到」以外的成功语，那一行就是官方现在认的算法；全绿说明签名本身没问题、是别的参数在挡。</div>
+        <div class="jn-note" style="margin-top:10px">① 直接就是 v2.6.8 里签到用的形状，它回 status=1 说明已经能签了；只有 ②③ 能过就把对应的形态写死进 jn_signin。</div>
       </div>
     <?php endif; ?>
 

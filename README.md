@@ -6,7 +6,7 @@
 
 ## 版本
 
-- 站点 / App：**v2.6.7**（2027-01-01）
+- 站点 / App：**v2.6.8**（2027-01-01）
 - 底座：小Jn云端版（171 个 PHP 页，一页未删）+ 葫芦侠3楼网页版二版前端；站点共 197 个 PHP 页
 - App 包名 `com.jn.hlxtool`，minSdk 21 / targetSdk 28，内置 PHP 8 服务，端口 8080
 - 页面实测：197 个 PHP 页在 MuMu 模拟器（Android 15 / x86_64）里带登录态逐页真实请求，**0 报错、0 空白、0 致命错误**
@@ -16,9 +16,16 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.6.7，逐板块签到 + 覆盖安装保登录态 + 算法探测 | https://aka.doubaocdn.com/s/AWLgqFbU6C |
-| 网页部署包 | 整站源码 zip（12.9MB，含资源） | https://aka.doubaocdn.com/s/c1hXSoNshV |
+| Android APK | v2.6.8，签到改官方 POST 形状（sign 进表单体） | PENDING |
+| 网页部署包 | 整站源码 zip（12.9MB，含资源） | PENDING |
 | 上一版 APK | v2.6.6（强制再签） | https://aka.doubaocdn.com/s/XG12vGVR94 |
+
+## v2.6.8 更新（签到请求形状对齐官方：sign 进 POST 表单体）
+
+- **找到 104「参数异常」的真因**：官方 `module/topic/c.j0(J)` 建请求时，`cat_id`/`time` 走 `a$a.l()`（query），**`sign` 走 `a$a.g()`**——而 `g()` 的实现是 `Method=POST` + 把参数塞进 `request/d` 列表，`http/i` 组装时这个列表进的是 **FormBody**。也就是说官方是 `POST ?cat_id&time`，sign 在请求体里；我们之前把 sign 拼进 query 发 GET，服务端在表单体里找不到 sign，全部回 104
+- `jn_signin()` 改成官方形状：`POST https://floor.huluxia.com/user/signin/ANDROID/4.2.6?<公共参数+cat_id+time>`，body `sign=<签名>`；失败再补一发「sign 在 query」的老形状兜底
+- `signalg.php` 从「猜算法」改成「猜位置」：同一个签名只改 sign 放哪（体里 / 体+query / 全放体内 / query / 不带 `_key` / 走 4.2.7），6 行结果直接看出官方认哪种
+- 顺带复核：官方 UA 就是 `okhttp/3.12.0`，公共参数 `platform/gkey/app_version/versioncode/market_id/device_code/phone_brand_type` 与我们发的一致
 
 ## v2.6.7 更新（逐板块签到 / 覆盖安装不丢账号 / 算法探测）
 
