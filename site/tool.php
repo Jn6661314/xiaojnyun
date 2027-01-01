@@ -129,7 +129,14 @@ $tiles = array(
     </div>
   </div>
 
-  <div style="text-align:center;margin-top:18px" class="jn-note">小Jn 融合版 v<?php echo JN_APP_VER; ?> · 本地运行 · 账号信息只存在本机</div>
+  <div class="jn-card">
+    <div class="jn-card-t"><?php echo jn_icon('shield', 17); ?>界面出处</div>
+    <div class="jn-note">
+      本工具的界面（配色、图标、页面结构）沿用 <b>滑稽MC</b> 的「小Jn云端版」，是它的融合版延续，跟《击钹大作战》原作者 <b>奇妙な美術館</b> 没有任何关系，也不是照着那边做的。葫芦侠社区数据接口归葫芦侠官方所有。
+    </div>
+  </div>
+
+  <div style="text-align:center;margin-top:18px" class="jn-note">小Jn 融合版 v<?php echo JN_APP_VER; ?> · 界面设计：滑稽MC · 本地运行 · 账号信息只存在本机</div>
 </div>
 </body>
 </html>

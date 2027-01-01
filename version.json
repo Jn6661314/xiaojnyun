@@ -1,24 +1,24 @@
 {
-  "ver": "2.7.4",
-  "tag": "v2.7.4",
-  "name": "v2.7.4 · 开屏页只在首次打开时显示",
-  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.7.4",
-  "body": "## v2.7.4（2027-01-01）\n\n**改动**\n- 开屏那个「与谁同行 / 立即开始」页不再每次都拦一次：第一次打开露一次，之后启动直接进面板（tool.php），省得每次开机都要点一下。\n- 判断用了两道：PHP 端写 `jn_intro=1` cookie（10 年，path=/），见过就 302 到 /tool.php；手机壳万一清 cookie，页面里的 JS 再查一次 localStorage，同样直接 replace 到面板。\n- 想再看一眼开屏：`/index.php?again=1`。\n\n**同时带的（上一版内容）**\n- 热更新进度条：下载百分比、已下/总大小、速度、预计剩余，解压/替换/清理分阶段提示，另配 `?hotprog=1` 轮询兜底。\n- 检查更新改按 tag 取版本（读 releases.atom 取最大版本号），不再被 main 分支的 CDN 旧缓存骗到。\n\n**实测**\n- 无 cookie 首次访问 index.php：200，下发 `Set-Cookie: jn_intro=1`；带 cookie 再访问：302 → /tool.php；`?again=1`：200 正常显示开屏。\n",
+  "ver": "2.7.5",
+  "tag": "v2.7.5",
+  "name": "v2.7.5 · 面板加「界面出处」说明（滑稽MC）",
+  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.7.5",
+  "body": "## v2.7.5（2027-01-01）\n\n**改动**\n- 面板底部新增「界面出处」卡片，写清楚界面（配色、图标、卡片结构、排版）沿用 **滑稽MC** 的「小Jn云端版」，是它的融合版延续，`index.php` 版权行、`fz.php` 开发者页的署名都还是滑稽MC。\n- 同一处也写明：与《击钹大作战》原作者 **奇妙な美術館** 没有任何关系，没照抄那边的界面，也没用那边的素材。\n- 面板页脚那行改成「界面设计：滑稽MC」。\n- README 顶部加了「界面出处」一节，内容同上。\n\n**同时带的（上一版内容）**\n- 开屏页只在首次打开时出现，之后启动直接进面板；`/index.php?again=1` 可回看。\n- 热更新进度条 + 检查更新改按 tag 取版本。\n\n**实测**\n- `tool.php` 渲染后页面上出现「界面出处」「滑稽MC」×2、「奇妙な美術館」×1，位置在页脚上方。\n",
   "assets": [
     {
-      "name": "xiaojn_v2.7.4.apk",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.4/xiaojn_v2.7.4.apk",
+      "name": "xiaojn_v2.7.5.apk",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.5/xiaojn_v2.7.5.apk",
       "size": 42900857
     },
     {
-      "name": "xiaojn_v2.7.4_web.zip",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.4/xiaojn_v2.7.4_web.zip",
-      "size": 12883291
+      "name": "xiaojn_v2.7.5_web.zip",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.5/xiaojn_v2.7.5_web.zip",
+      "size": 12883543
     }
   ],
   "cdndl": {
-    "apk": "https://aka.doubaocdn.com/s/wjLYZfjbeV",
-    "www": "https://aka.doubaocdn.com/s/6qrvkbKCZc"
+    "apk": "https://aka.doubaocdn.com/s/Mh1BPCOJp5",
+    "www": "https://aka.doubaocdn.com/s/dms9FcVojQ"
   },
-  "ts": 1798782221
+  "ts": 1798787686
 }
