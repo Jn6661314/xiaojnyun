@@ -47,8 +47,11 @@ if ($pid === '') {
         . '<meta name="viewport" content="width=device-width,initial-scale=1">'
         . '<title>帖子 · 小Jn</title>' . jn_ui_css() . '</head><body><div class="jn-wrap">'
         . '<div class="jn-h1">没指定帖子</div><div class="jn-sub">从社区或板块列表点进来看，也可以用「ID 查询」把帖子链接转成 ID</div>'
-        . '<div class="jn-card"><div class="jn-row"><a class="jn-btn" href="./community.php">去社区</a>'
-        . '<a class="jn-btn ghost" href="./idquery.php">ID 查询</a></div></div></div></body></html>';
+        . '<div class="jn-card"><div class="jn-row"><a class="jn-btn" href="./mpost.php">我的帖子</a>'
+        . '<a class="jn-btn ghost" href="./audit.php">审核帖</a>'
+        . '<a class="jn-btn ghost" href="./community.php">去社区</a>'
+        . '<a class="jn-btn ghost" href="./idquery.php">ID 查询</a></div>'
+        . '<div class="jn-note" style="margin-top:8px">想看自己发过的帖子点「我的帖子」，那一页不用带帖子 ID。</div></div></div></body></html>';
     exit;
 }
 

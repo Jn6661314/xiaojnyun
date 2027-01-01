@@ -14,7 +14,7 @@ define('JN_CORE', '1.0');
 error_reporting(E_ALL & ~E_NOTICE & ~E_DEPRECATED & ~E_WARNING);
 
 define('JN_HOST', 'https://floor.huluxia.com');
-define('JN_APP_VER', '2.7.0');
+define('JN_APP_VER', '2.7.2');
 define('JN_REPO', 'Jn6661314/xiaojnyun');
 define('JN_SALT', 'dc9ae0b1c8bae7ccf421cd1607bc3b14');
 define('JN_DEVICE', '[d]jn-0000-4a7c-9c1e-8f2b6d5a1c33');
@@ -168,6 +168,45 @@ function jn_pub()
         'device_code' => JN_DEVICE,
         'phone_brand_type' => 'UN',
     );
+}
+
+/* ---------------- 自己的审核帖（审核中 / 未通过） ----------------
+   官方 APP「我的帖子 → 审核」用的是一套单独的接口（4.4.1.8 包内 com/huluxia/module/d 的 r4/c4）：
+     列表 /postaudit/create/list/ANDROID/2.0?start=&count=    （只认 start/count，别带 user_id，带了直接 100）
+     详情 /postaudti/detail/ANDROID/4.1?post_id=              （官方字段名就是 "postaudti"，拼错了也得照抄）
+   列表项就是普通帖子结构，靠 status 判状态（TopicWifiItemAdapter 里的写法）：
+     status=1 → 审核中；status=2 或 7 → 未通过；其它 → 正常。 */
+function jn_audit_list($start = 0, $count = 20)
+{
+    /* 实测：_key 和 user_id 必须一起带，缺任何一个都回 code=100「出错了，请联系客服」 */
+    $q = array_merge(jn_pub(), array(
+        '_key'    => jn_key(),
+        'user_id' => jn_uid(),
+        'start'   => (string) $start,
+        'count'   => (string) $count,
+    ));
+    $r = jn_curl(JN_HOST . '/postaudit/create/list/ANDROID/2.0?' . http_build_query($q));
+    if (!isset($r['status']) || $r['status'] != 1) return $r;
+    if (!isset($r['posts']) || !is_array($r['posts'])) $r['posts'] = array();
+    return $r;
+}
+
+/* 审核帖详情：先走 postaudti/detail，拿不到再退回 post/detail（已通过的帖子两边都能看） */
+function jn_audit_detail($postId)
+{
+    $q = array_merge(jn_pub(), array('_key' => jn_key(), 'user_id' => jn_uid(), 'post_id' => (string) $postId));
+    $r = jn_curl(JN_HOST . '/postaudti/detail/ANDROID/4.1?' . http_build_query($q));
+    if (isset($r['post']) && is_array($r['post']) && $r['post']) return $r;
+    return jn_api('post/detail', array('post_id' => $postId, 'page_no' => 1, 'page_size' => 20, 'doc' => 1));
+}
+
+/* 状态 → 文案/颜色（跟 APP 里那张小标签一致） */
+function jn_audit_status($post)
+{
+    $st = isset($post['status']) ? (int) $post['status'] : 0;
+    if ($st === 1) return array('审核中', '#e8b356', 'wg');
+    if ($st === 2 || $st === 7) return array('未通过', '#e07878', 'no');
+    return array('已通过', '#5cd08a', 'ok');
 }
 
 /* ---------------- 原生签名桥（APK 内 libhuluxia-lib.so + TCP 8130） ----------------
@@ -1980,7 +2019,8 @@ function jn_http_download($url, $file, $noVerify = false)
 }
 
 /* 单个账号：登录拿新令牌 → 全板块签一遍 */
-function jn_multi_sign_acc(array $acc, $cats = null, $gap = 150000)
+/* $gapMs 固定间隔（毫秒），$randMs 额外随机 0~N 毫秒 */
+function jn_multi_sign_acc(array $acc, $cats = null, $gapMs = 150, $randMs = 0)
 {
     $cats = $cats === null ? jn_cats_all() : $cats;
     $pwd = jn_acc_crypt(isset($acc['pwd']) ? $acc['pwd'] : '', true);
@@ -2015,7 +2055,9 @@ function jn_multi_sign_acc(array $acc, $cats = null, $gap = 150000)
             $fail++;
             $bad[] = $cname . '：' . (isset($sr['msg']) ? $sr['msg'] : '失败');
         }
-        if ($gap) usleep($gap);
+        $wait = max(0, (int)$gapMs);
+        if ($randMs > 0) $wait += mt_rand(0, (int)$randMs);
+        if ($wait > 0) usleep($wait * 1000);
     }
     return array(
         'account' => $acc['account'],
@@ -2039,6 +2081,101 @@ function jn_update_cache()
 }
 
 /* 拉 GitHub Release 最新版；$force 时忽略 6 小时缓存 */
+/* ---------------- 国内镜像 / 解析接口 ----------------
+   GitHub 在国内经常抽，更新与热更新都走「多个源挨个试，谁先通用谁」。
+   默认顺序：原地址 → gh-proxy → ghproxy → jsDelivr；可在 data/mirror.json 里覆盖。 */
+function jn_mirror_file()
+{
+    return jn_data_dir() . '/mirror.json';
+}
+
+function jn_mirror_conf()
+{
+    $f = jn_mirror_file();
+    $j = is_file($f) ? json_decode((string)@file_get_contents($f), true) : null;
+    if (!is_array($j)) $j = array();
+    $conf = array(
+        /* 前置代理模板，%s 就是原始 URL */
+        'raw' => array(
+            '%s',
+            'https://gh-proxy.com/%s',
+            'https://ghproxy.net/%s',
+            'https://ghfast.top/%s',
+        ),
+        /* version.json 专用（raw 直链 + jsDelivr） */
+        'ver' => array(
+            'https://raw.githubusercontent.com/' . JN_REPO . '/main/version.json',
+            'https://gh-proxy.com/https://raw.githubusercontent.com/' . JN_REPO . '/main/version.json',
+            'https://ghproxy.net/https://raw.githubusercontent.com/' . JN_REPO . '/main/version.json',
+            'https://cdn.jsdelivr.net/gh/' . JN_REPO . '@main/version.json',
+        ),
+        'off' => array(),
+    );
+    foreach (array('raw', 'ver', 'off') as $k) {
+        if (isset($j[$k]) && is_array($j[$k]) && $j[$k]) $conf[$k] = array_values($j[$k]);
+    }
+    return $conf;
+}
+
+/* 某个 URL 的所有候选（去掉关闭的镜像） */
+function jn_mirror_urls($url)
+{
+    $conf = jn_mirror_conf();
+    $off = $conf['off'];
+    $out = array();
+    $isVer = strpos($url, 'raw.githubusercontent.com') !== false;
+    $list = $isVer && !empty($conf['ver']) ? $conf['ver'] : $conf['raw'];
+    foreach ($list as $tpl) {
+        $u = $isVer ? $tpl : str_replace('%s', (string)$url, $tpl);
+        $skip = false;
+        foreach ($off as $o) {
+            if ($o !== '' && strpos($u, $o) === 0) { $skip = true; break; }
+        }
+        if (!$skip) $out[] = $u;
+    }
+    return $out;
+}
+
+/* 给一个 release 附件地址排出候选下载链：CDN 直链优先，再镜像，最后原地址 */
+function jn_download_urls($url, $cdn = '')
+{
+    $out = array();
+    if ($cdn !== '') $out[] = $cdn;
+    foreach (jn_mirror_urls($url) as $u) $out[] = $u;
+    return array_values(array_unique(array_filter($out)));
+}
+
+/* 探活一个地址：只取 1KB，返回耗时与状态 */
+function jn_mirror_probe($url, $timeout = 12, $noVerify = false)
+{
+    $ch = curl_init();
+    curl_setopt($ch, CURLOPT_URL, $url);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
+    curl_setopt($ch, CURLOPT_RANGE, '0-1023');
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 6);
+    curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
+    curl_setopt($ch, CURLOPT_FOLLOWLOCATION, 1);
+    curl_setopt($ch, CURLOPT_MAXREDIRS, 6);
+    curl_setopt($ch, CURLOPT_USERAGENT, 'jn-toolbox/' . JN_APP_VER);
+    $ca = dirname(__FILE__) . '/cert.pem';
+    if (!$noVerify && is_readable($ca)) curl_setopt($ch, CURLOPT_CAINFO, $ca);
+    if ($noVerify) {
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+    }
+    $t0 = microtime(true);
+    $body = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err = curl_error($ch);
+    curl_close($ch);
+    $ms = (int)round((microtime(true) - $t0) * 1000);
+    $ok = ($code >= 200 && $code < 400 && is_string($body) && strlen($body) > 0);
+    /* 证书链不对时不验证再来一次，跟下载逻辑保持一致 */
+    if (!$ok && !$noVerify) return jn_mirror_probe($url, $timeout, true);
+    if (!$ok && $err !== '') $ms = -1;
+    return array('url' => $url, 'ok' => $ok ? 1 : 0, 'code' => $code, 'ms' => $ms, 'err' => $ok ? '' : ($err !== '' ? $err : 'HTTP ' . $code));
+}
+
 function jn_update_check($force = false)
 {
     $c = jn_update_cache();
@@ -2047,12 +2184,16 @@ function jn_update_check($force = false)
     /* 先读仓库根目录的 version.json（raw 不走 API 限流），读不到再去问 release API */
     $err = '解析失败';
     $j = null;
-    $raw = jn_http_raw('https://raw.githubusercontent.com/' . JN_REPO . '/main/version.json?t=' . time());
-    if (!is_array($raw)) {
-        $t = json_decode($raw, true);
-        if (is_array($t) && (!empty($t['ver']) || !empty($t['tag']))) $j = $t;
-    } else {
-        $err = $raw['err'];
+    $via = '';
+    foreach (jn_mirror_urls('https://raw.githubusercontent.com/' . JN_REPO . '/main/version.json') as $src) {
+        $raw = jn_http_raw($src . (strpos($src, '?') === false ? '?t=' : '&t=') . time());
+        if (!is_array($raw)) {
+            $t = json_decode($raw, true);
+            if (is_array($t) && (!empty($t['ver']) || !empty($t['tag']))) { $j = $t; $via = $src; break; }
+            $err = '返回不是 version.json';
+        } else {
+            $err = $raw['err'];
+        }
     }
 
     if (!is_array($j)) {
@@ -2101,6 +2242,7 @@ function jn_update_check($force = false)
         'url' => isset($j['url']) ? (string)$j['url'] : (isset($j['html_url']) ? (string)$j['html_url'] : ''),
         'assets' => $assets,
         'cdndl' => isset($j['cdndl']) && is_array($j['cdndl']) ? $j['cdndl'] : array(),
+        'via' => $via,
         'ts' => time(),
     );
     @file_put_contents(jn_update_file(), json_encode($out, JSON_UNESCAPED_UNICODE), LOCK_EX);

@@ -35,6 +35,7 @@ $tiles = array(
     array('favorites.php','star',      '我的收藏', '收藏的帖子'),
     array('friendship.php','users',    '关注粉丝', '关系列表'),
     array('mpost.php',    'doc',       '我的帖子', '发帖记录'),
+    array('audit.php',    'shield',    '审核帖',   '审核中 · 未通过'),
     array('newpost.php',  'plus',      '发帖',     '原生签名 · 直发'),
     array('signsvc.php',  'shield',    '签名诊断', '检查原生桥'),
     array('water.php',    'spark',     '批量水帖', '生成文案 · 图文编辑'),

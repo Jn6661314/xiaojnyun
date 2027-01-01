@@ -73,7 +73,8 @@ if (!$boards) {
     </div>
     <div class="jn-row" style="margin-top:12px">
       <a class="jn-btn sm" href="./user.php?uid=<?php echo (int)$me['userID']; ?>">我的主页</a>
-      <a class="jn-btn sm ghost" href="./post.php">我的帖子</a>
+      <a class="jn-btn sm ghost" href="./mpost.php">我的帖子</a>
+      <a class="jn-btn sm ghost" href="./audit.php">审核帖</a>
       <a class="jn-btn sm ghost" href="./favorites.php">我的收藏</a>
     </div>
   </div>
@@ -89,7 +90,8 @@ if (!$boards) {
     <div class="jn-grid">
       <a class="jn-tile" href="./signin.php"><span class="ico"><?php echo jn_icon('signin', 20); ?></span><b>一键签到</b><i>全部板块逐个签</i></a>
       <a class="jn-tile" href="./multisign.php"><span class="ico"><?php echo jn_icon('account', 20); ?></span><b>多账号签到</b><i>账号池逐个签</i></a>
-      <a class="jn-tile" href="./post.php"><span class="ico"><?php echo jn_icon('spark', 20); ?></span><b>帖子</b><i>发帖 · 看帖</i></a>
+      <a class="jn-tile" href="./mpost.php"><span class="ico"><?php echo jn_icon('spark', 20); ?></span><b>我的帖子</b><i>发帖记录</i></a>
+      <a class="jn-tile" href="./audit.php"><span class="ico"><?php echo jn_icon('shield', 20); ?></span><b>审核帖</b><i>审核中 · 未通过</i></a>
       <a class="jn-tile" href="./reply.php"><span class="ico"><?php echo jn_icon('message', 20); ?></span><b>回复</b><i>评论 · 消息</i></a>
       <a class="jn-tile" href="./idquery.php"><span class="ico"><?php echo jn_icon('search', 20); ?></span><b>ID 查询</b><i>链接转 ID</i></a>
       <a class="jn-tile" href="./stats.php"><span class="ico"><?php echo jn_icon('chart', 20); ?></span><b>板块统计</b><i>按热度排序</i></a>

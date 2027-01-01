@@ -40,6 +40,9 @@ $start_data = isset($data['start']) ? $data['start'] : 0;
 head_themes('我的帖子');
 ?>
 <main class="mdui-container">
+<div class="mdui-container" style="padding:10px 0 0">
+<a class="mdui-btn mdui-btn-block mdui-color-theme-accent mdui-ripple" href="./audit.php" style="text-transform:none">审核中 / 未通过的帖子也能看 →</a>
+</div>
 <section class="mdui-list mdui-color-white" id="postslist"><?php echo $posts_data; ?></section>
 <div class="mdui-fab-wrapper">
 <div class="mdui-fab-dial mdui-fab-dial-show" style="height: auto">

@@ -17,7 +17,14 @@ if (isset($_GET['acc'])) {
     try {
         $i = (int)$_GET['acc'];
         if (!isset($accs[$i])) throw new Exception('账号不存在');
-        $r = jn_multi_sign_acc($accs[$i]);
+        /* 节奏：固定间隔（秒） + 额外随机 0~N 秒，服务端夹一下范围，别被乱传 */
+        $gapSec  = isset($_GET['gap'])  ? (float)$_GET['gap']  : 0.3;
+        $randSec = isset($_GET['rand']) ? (float)$_GET['rand'] : 0;
+        if ($gapSec  < 0) $gapSec  = 0;
+        if ($gapSec  > 10) $gapSec = 10;
+        if ($randSec < 0) $randSec = 0;
+        if ($randSec > 30) $randSec = 30;
+        $r = jn_multi_sign_acc($accs[$i], null, (int)round($gapSec * 1000), (int)round($randSec * 1000));
         if (!empty($r['err'])) {
             $out = array('ok' => 0, 'msg' => $r['err'], 'account' => $r['account'], 'nick' => $r['nick']);
         } else {
@@ -25,6 +32,7 @@ if (isset($_GET['acc'])) {
                 'ok' => 1, 'account' => $r['account'], 'nick' => $r['nick'],
                 'board_ok' => $r['ok'], 'board_fail' => $r['fail'], 'exp' => $r['exp'],
                 'bad' => isset($r['bad']) ? $r['bad'] : array(),
+                'gap' => $gapSec, 'rand' => $randSec,
                 'msg' => '成功 ' . $r['ok'] . ' 个板块，失败 ' . $r['fail'] . ' 个，+ ' . $r['exp'] . ' 经验',
             );
         }
@@ -58,6 +66,8 @@ $cats = jn_cats_all();
 .jn-log .st{flex:0 0 auto;font-size:11px;padding:1px 6px;border-radius:4px}
 .jn-log .st.ok{background:#153a28;color:#5cd08a}
 .jn-log .st.bad{background:#3a1f1f;color:#e08a8a}
+.jn-in{width:100%;box-sizing:border-box;background:#0d141c;border:1px solid #24303c;border-radius:10px;color:#e7edf5;padding:9px 11px;font-size:14px;font-family:inherit}
+.jn-in:focus{outline:0;border-color:#2f6fe0}
 </style>
 </head>
 <body>
@@ -82,6 +92,22 @@ $cats = jn_cats_all();
         <button class="jn-btn" id="go" type="button">全部账号一键签</button>
         <button class="jn-btn ghost" id="stop" type="button" disabled>停止</button>
       </div>
+    </div>
+
+    <div class="jn-card">
+      <div class="jn-card-t">签到节奏<span class="jn-tag">可自定义</span></div>
+      <div class="jn-row" style="gap:10px">
+        <div style="flex:1">
+          <div class="jn-acc-sub" style="margin-bottom:5px">固定间隔（秒）</div>
+          <input class="jn-in" id="gap" type="number" min="0" max="10" step="0.1" value="0.3" inputmode="decimal">
+        </div>
+        <div style="flex:1">
+          <div class="jn-acc-sub" style="margin-bottom:5px">随机追加 0~N 秒</div>
+          <input class="jn-in" id="rand" type="number" min="0" max="30" step="0.5" value="0" inputmode="decimal">
+        </div>
+      </div>
+      <div class="jn-note" style="margin-top:8px">每签一个板块等「固定间隔 + 0~N 秒随机」再签下一个；间隔太短容易被风控，建议 1~3 秒并把随机开着。设置只存本机，下次进来还是这套。</div>
+      <div class="jn-note" id="eta" style="margin-top:6px"></div>
     </div>
 
     <div class="jn-card">
@@ -114,8 +140,31 @@ function makeLine(name) {
     return li;
 }
 
+function gapVal() {
+    var g = parseFloat((el('gap') || {}).value);
+    var r = parseFloat((el('rand') || {}).value);
+    if (isNaN(g) || g < 0) g = 0;
+    if (isNaN(r) || r < 0) r = 0;
+    if (g > 10) g = 10;
+    if (r > 30) r = 30;
+    return { g: g, r: r };
+}
+function saveGap() {
+    var v = gapVal();
+    try { localStorage.setItem('jn_ms_gap', v.g + '|' + v.r); } catch (e) {}
+    showEta();
+}
+function showEta() {
+    var v = gapVal();
+    var per = v.g + v.r / 2;
+    var boards = <?php echo (int)count($cats); ?>;
+    var secs = Math.round(per * boards * Math.max(ACCS.length, 1) + ACCS.length * 3);
+    if (!el('eta')) return;
+    el('eta').textContent = '按现在的设置，' + ACCS.length + ' 个账号 × ' + boards + ' 个板块，大概要 ' + Math.floor(secs / 60) + ' 分 ' + (secs % 60) + ' 秒';
+}
 function runOne(i) {
-    return fetch('./multisign.php?acc=' + i, { credentials: 'same-origin' })
+    var v = gapVal();
+    return fetch('./multisign.php?acc=' + i + '&gap=' + v.g + '&rand=' + v.r, { credentials: 'same-origin' })
         .then(function (r) { return r.text(); })
         .then(function (t) {
             try { return JSON.parse(t); }
@@ -158,6 +207,13 @@ function runAll() {
 }
 
 if (el('go')) {
+    try {
+        var saved = (localStorage.getItem('jn_ms_gap') || '').split('|');
+        if (saved.length === 2) { el('gap').value = saved[0]; el('rand').value = saved[1]; }
+    } catch (e) {}
+    el('gap').addEventListener('input', saveGap);
+    el('rand').addEventListener('input', saveGap);
+    showEta();
     el('go').addEventListener('click', runAll);
     el('stop').addEventListener('click', function () { stopFlag = true; el('stop').disabled = true; });
 }

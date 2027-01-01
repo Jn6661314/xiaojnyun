@@ -19,12 +19,11 @@ if ($hot) {
         $u = jn_update_check(true);
         if (empty($u['assets'])) throw new Exception('没拿到更新包列表');
         $cands = array(); $name = '';
-        /* CDN 直链优先（github 下载在国内经常抽），再退到 release 附件 */
-        if (!empty($u['cdndl']['www'])) $cands[] = (string)$u['cdndl']['www'];
+        /* CDN 直链 → 国内镜像 → release 原址，挨个试 */
         foreach ($u['assets'] as $a) {
             if (preg_match('/\.zip$/i', $a['name'])) {
                 if ($name === '') $name = $a['name'];
-                $cands[] = $a['url'];
+                foreach (jn_download_urls($a['url'], !empty($u['cdndl']['www']) ? (string)$u['cdndl']['www'] : '') as $c) $cands[] = $c;
             }
         }
         if (!$cands) throw new Exception('这个版本没带网页部署包');
@@ -63,8 +62,12 @@ if (!empty($u['assets'])) {
         if (!$zip && preg_match('/\.zip$/i', $a['name'])) $zip = $a;
     }
 }
-/* 下载走 CDN 更稳，GitHub 那边经常抽 */
-if ($apk && !empty($u['cdndl']['apk'])) $apk['url'] = (string)$u['cdndl']['apk'];
+/* 下载走 CDN / 镜像更稳，GitHub 那边经常抽 */
+if ($apk) {
+    $c = jn_download_urls($apk['url'], !empty($u['cdndl']['apk']) ? (string)$u['cdndl']['apk'] : '');
+    if ($c) $apk['url'] = $c[0];
+    $apk['alt'] = $c;
+}
 $inShell = jn_www_root() !== '';
 ?>
 <!DOCTYPE html>
@@ -99,8 +102,12 @@ $inShell = jn_www_root() !== '';
         <b class="jn-old">查不到（<?php echo htmlspecialchars(isset($u['err']) ? $u['err'] : '网络问题', ENT_QUOTES, 'UTF-8'); ?>）</b>
       <?php endif; ?>
     </div>
+    <?php if (!empty($u['via'])): ?>
+    <div class="jn-size" style="margin-top:6px">本次用的源：<?php echo htmlspecialchars($u['via'], ENT_QUOTES, 'UTF-8'); ?></div>
+    <?php endif; ?>
     <div class="jn-row" style="margin-top:12px">
       <a class="jn-btn sm" href="./update.php?check=1">重新检查</a>
+      <button class="jn-btn sm ghost" id="probe" type="button">镜像测速</button>
       <?php if ($apk): ?><a class="jn-btn sm ghost" href="<?php echo htmlspecialchars($apk['url'], ENT_QUOTES, 'UTF-8'); ?>">下载新 APK</a><?php endif; ?>
     </div>
     <?php if ($zip && $inShell): ?>
@@ -110,6 +117,7 @@ $inShell = jn_www_root() !== '';
       <div class="jn-size" style="margin-top:8px">当前是网页部署环境，直接覆盖服务器上的源码就行，不用热更新</div>
     <?php endif; ?>
     <div id="hotmsg" class="jn-size" style="margin-top:8px"></div>
+    <div id="probeBox" class="jn-size" style="margin-top:8px;line-height:1.8"></div>
   </div>
 
   <?php if (!empty($u['body'])): ?>
@@ -124,6 +132,29 @@ $inShell = jn_www_root() !== '';
   </div>
 </div>
 <script>
+(function () {
+  var pb = document.getElementById('probe');
+  var box = document.getElementById('probeBox');
+  if (pb && box) {
+    pb.addEventListener('click', function () {
+      pb.disabled = true;
+      box.textContent = '正在测各个源…（只取 1KB，几秒就好）';
+      fetch('./mirror.php?probe=1&what=asset', { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (!j || !j.list) { box.textContent = '没拿到探测结果'; pb.disabled = false; return; }
+          var rows = j.list.map(function (x) {
+            var mark = x.ok ? (x.ms + 'ms') : ('不通 ' + (x.err || x.code));
+            var name = x.url.replace(/^https?:\/\//, '').split('/')[0];
+            return '<div>' + (x.ok ? '✅' : '❌') + ' ' + name + ' · ' + mark + '</div>';
+          }).join('');
+          box.innerHTML = rows + '<div style="margin-top:6px;color:#6f8296">热更新会按这个顺序挑第一个可用的源</div>';
+          pb.disabled = false;
+        })
+        .catch(function () { box.textContent = '探测失败'; pb.disabled = false; });
+    });
+  }
+})();
 (function () {
   var b = document.getElementById('hot');
   if (!b) return;

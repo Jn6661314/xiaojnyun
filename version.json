@@ -1,24 +1,24 @@
 {
-  "ver": "2.7.0",
-  "tag": "v2.7.0",
-  "name": "v2.7.0 · 多账号一键签 + 检查更新 + 免安装热更新",
-  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.7.0",
-  "body": "## v2.7.0（2027-01-01）\n\n**新增**\n- 多账号一键签：账号池逐个账号重新登录拿新令牌，再把 32 个板块逐个签一遍，可停止，底部实时汇总成功板块 / 失败 / 经验。\n- 检查更新：面板「版本与更新」卡 + 独立页面，显示当前版本、最新版本、更新说明、包大小；数据来自本文件，6 小时缓存，拉不到用旧缓存。\n- 免安装热更新：点一下下载网页包、解压、替换 App 内 www，账号和登录态在 www 外面（jn_data），不会丢；替换失败自动还原。\n\n**修复**\n- 社区页重做：原来那几个工具条目没绑动作、点「活动」还会自动弹去别的页面，现在全部改成能打开的入口，数据是真的。\n- 首页不再 0.3 秒闪一下自动跳面板；社区页点「空间」不再甩到老详情页。\n- 「葫芦侠(APP内)打开」按钮全删。\n- 一批老页面不再因为 4.1.8 探活接口报错就 302 去 login.php，改用登录态直接判断，实测 12 个原本 302 的页面全部恢复。\n- 登录补写 phone / key 老 cookie。\n- 发帖成功后直接给「一键打开刚发的帖子」并自动跳转；水帖面板一键发布改为跳 App 内帖子页。\n",
+  "ver": "2.7.2",
+  "tag": "v2.7.2",
+  "name": "v2.7.2 · 审核帖查看 + 国内镜像加速 + 签到节奏自定义",
+  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.7.2",
+  "body": "## v2.7.2（2027-01-01）\n\n**新增**\n- 审核帖：自己的帖子「审核中」和「未通过」两种都能列出来看，点进去读全文和图片。走官方 postaudit 那套接口（普通帖子列表里根本看不到这两种），状态按 status 判：1 审核中，2/7 未通过。\n- 国内镜像加速：检查更新、热更新、APK 下载都会按「CDN 直链 → gh-proxy → ghproxy → ghfast → 原地址」挨个试，谁先通用谁；某个镜像挂了不影响更新。\n- 解析接口 mirror.php：`?list=1` 看镜像清单，`?probe=1&what=ver|asset` 只取 1KB 测每个源的通断和耗时，`?url=<github 链接>` 直接 302 到当前可用直链（只放行 GitHub 域名，不当开放代理）。\n- 更新页新增「镜像测速」按钮，点一下列出每个源 ✅/❌ 和毫秒数，并显示这次更新实际用的是哪个源。\n- 多账号签到新增「签到节奏」：固定间隔 + 随机追加都能自己填（服务端夹 0~10s / 0~30s），带预估耗时，设置记在本地。\n\n**实测**\n- 签到间隔确实生效：同一个账号 32 个板块，gap=0 全程 10 秒，gap=300ms 全程 19 秒，两次都是 32/32 成功、+160 经验。\n- 镜像 probe：raw / jsDelivr / gh-proxy / ghproxy 四个源都是 206，0.7~1.8 秒。\n\n**修复**\n- 「我的帖子」按钮进错页的问题收口（走 mpost.php），帖子兜底页、社区页、控制面板都补了「审核帖」入口。\n",
   "assets": [
     {
-      "name": "xiaojn_v2.7.0.apk",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.0/xiaojn_v2.7.0.apk",
-      "size": 42884270
+      "name": "xiaojn_v2.7.2.apk",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.2/xiaojn_v2.7.2.apk",
+      "size": 42896761
     },
     {
-      "name": "xiaojn_v2.7.0_web.zip",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.0/xiaojn_v2.7.0_web.zip",
-      "size": 12866359
+      "name": "xiaojn_v2.7.2_web.zip",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.2/xiaojn_v2.7.2_web.zip",
+      "size": 12879211
     }
   ],
   "cdndl": {
-    "apk": "https://aka.doubaocdn.com/s/lu1Wl7lpK2",
-    "www": "https://aka.doubaocdn.com/s/OEFPqRL9O9"
+    "apk": "https://aka.doubaocdn.com/s/BzCGTWYGVM",
+    "www": "https://aka.doubaocdn.com/s/z3sZAr3yNm"
   },
-  "ts": 1767240000
+  "ts": 1798779180
 }
