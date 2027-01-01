@@ -8,37 +8,74 @@ if (isset($_GET['refresh'])) {
     exit;
 }
 
-/* 单板块签到（前端逐个调用，避免整页卡死） */
+/* 自检探针：signin.php?probe=1 —— 打不开签到页时用它看卡在哪一步 */
+if (isset($_GET['probe'])) {
+    @ini_set('display_errors', '0'); error_reporting(0);
+    while (ob_get_level() > 0) { @ob_end_clean(); } ob_start();
+    $d = array('php' => PHP_VERSION, 'logged' => jn_logged() ? 1 : 0, 'uid' => jn_logged() ? (string) jn_uid() : '');
+    try {
+        $d['can_sign'] = jn_can_sign() ? 1 : 0;
+        $d['sign_sample'] = substr((string) jn_native_sign_ok('caller_probe'), 0, 16);
+        $d['bridge_err'] = substr((string) jn_native_sign('caller_probe'), 0, 80);
+        if (jn_logged()) {
+            $st = jn_sign_official(jn_uid(), true);
+            $d['signed_today'] = !empty($st['signed']) ? 1 : 0;
+            $d['days'] = (int) $st['days'];
+            $d['detail_today'] = isset($st['today']) ? (int) $st['today'] : -1;
+        }
+    } catch (Throwable $e) { $d['err'] = $e->getMessage(); }
+    while (ob_get_level() > 0) { @ob_end_clean(); }
+    if (!headers_sent()) header('Content-Type: application/json; charset=utf-8');
+    $js = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    echo $js === false ? '{"ok":0,"msg":"json_fail"}' : $js;
+    exit;
+}
+
+/* 单板块签到（前端逐个调用，避免整页卡死）
+   注意：响应必须是纯 JSON —— 任何 notice/warning 混进来，前端 JSON.parse 失败就会显示“网络异常”。 */
 if (isset($_GET['one'])) {
-    header('Content-Type: application/json; charset=utf-8');
-    if (!jn_logged()) {
-        echo json_encode(array('ok' => false, 'msg' => '未登录')); exit;
+    @ini_set('display_errors', '0');
+    error_reporting(0);
+    while (ob_get_level() > 0) { @ob_end_clean(); }
+    ob_start();
+    $out = array('ok' => false, 'msg' => '未知错误');
+    try {
+        if (!jn_logged()) throw new Exception('未登录，先去登录');
+        $cid = (int) $_GET['one'];
+        /* 葫芦侠签到是「每天一次」而不是每板块一次：官方已经签过就别再打接口了 */
+        $st = jn_sign_official(jn_uid(), !empty($_GET['force']));
+        if (!empty($st['signed'])) {
+            $out = array('ok' => true, 'already' => true, 'msg' => '今天已经签过了', 'cid' => $cid,
+                'signed_today' => true, 'days' => (int) $st['days']);
+        } else {
+            $r = jn_signin($cid);
+            $msg = isset($r['msg']) ? trim((string) $r['msg']) : '';
+            $already = ($msg !== '' && (mb_strpos($msg, '已签') !== false || mb_strpos($msg, '签过') !== false || mb_strpos($msg, '重复') !== false));
+            $ok = (isset($r['status']) && $r['status'] == 1) || $already;
+            if (isset($r['status']) && $r['status'] == '-9') {
+                /* 网页版没有官方原生签名库，接口必定拒；整轮直接收掉 */
+                $out = array('ok' => false, 'need_app' => true, 'msg' => '官方签到接口现在要求 App 原生签名，网页版签不了',
+                    'cid' => $cid, 'signed_today' => jn_signed_today(jn_uid()), 'days' => 0);
+            } elseif ($ok) {
+                jn_sign_mark(jn_uid(), $cid);   /* 接口不返回状态时，主页靠这条记录判断今日已签 */
+                $st2 = jn_sign_official(jn_uid(), true);   /* 签完立刻回问官方，把“今日已签”写实 */
+                $out = array('ok' => true, 'already' => $already, 'done' => 1,
+                    'msg' => $already ? '今天已经签过了' : '签到成功',
+                    'cid' => $cid, 'signed_today' => true,
+                    'days' => (int) (isset($st2['days']) && $st2['days'] ? $st2['days'] : (isset($st['days']) ? $st['days'] : 0)));
+            } else {
+                $out = array('ok' => false, 'msg' => $msg !== '' ? $msg : '签到失败（官方没给原因）',
+                    'cid' => $cid, 'code' => isset($r['code']) ? $r['code'] : 0,
+                    'signed_today' => jn_signed_today(jn_uid()), 'days' => 0);
+            }
+        }
+    } catch (Throwable $e) {
+        $out = array('ok' => false, 'msg' => '签到出错：' . $e->getMessage());
     }
-    $cid = (int) $_GET['one'];
-    /* 葫芦侠签到是「每天一次」而不是每板块一次：官方已经签过就别再打接口了 */
-    $st = jn_sign_official(jn_uid(), !empty($_GET['force']));
-    if (!empty($st['signed'])) {
-        echo json_encode(array('ok' => true, 'already' => true, 'msg' => '今天已经签过了', 'cid' => $cid, 'signed_today' => true, 'days' => $st['days']));
-        exit;
-    }
-    $r = jn_signin($cid);
-    $msg = isset($r['msg']) ? trim((string)$r['msg']) : '';
-    /* 今天已经签过的板块，官方会直接拒；这不算失败，按“已签过”展示 */
-    $already = ($msg !== '' && (mb_strpos($msg, '已签') !== false || mb_strpos($msg, '签过') !== false || mb_strpos($msg, '重复') !== false));
-    $ok = (isset($r['status']) && $r['status'] == 1) || $already;
-    if ($ok) {
-        jn_sign_mark(jn_uid(), $cid);   /* 接口不返回状态时，主页靠这条记录判断今日已签 */
-    }
-    /* -9：网页版没有官方原生签名库，接口必定拒；整轮直接收掉，别一个个刷 */
-    if (isset($r['status']) && $r['status'] == '-9') {
-        echo json_encode(array('ok' => false, 'need_app' => true, 'msg' => '官方签到接口现在要求 App 原生签名，网页版签不了',
-            'cid' => $cid, 'signed_today' => jn_signed_today(jn_uid()), 'days' => 0));
-        exit;
-    }
-    $st2 = $ok ? jn_sign_official(jn_uid(), true) : array();   /* 签完立刻回问官方，把“今日已签”写实 */
-    echo json_encode(array('ok' => $ok, 'already' => $already, 'msg' => $msg, 'cid' => $cid,
-        'signed_today' => jn_signed_today(jn_uid()),
-        'days' => isset($st2['days']) ? (int)$st2['days'] : 0));
+    while (ob_get_level() > 0) { @ob_end_clean(); }
+    if (!headers_sent()) header('Content-Type: application/json; charset=utf-8');
+    $js = json_encode($out, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    echo $js === false ? '{"ok":false,"msg":"返回编码失败"}' : $js;
     exit;
 }
 
@@ -69,7 +106,7 @@ if (jn_logged()) $signSt = jn_sign_official();
 <body>
 <div class="jn-wrap">
   <div class="jn-h1">一键签到</div>
-  <div class="jn-sub">共 <?php echo count($cats); ?> 个板块，逐个签到，结果实时刷新</div>
+  <div class="jn-sub">葫芦侠签到每天只算一次，点一下就签；官方接口要原生签名，网页版只能看状态</div>
 
   <?php if (!jn_logged()): ?>
     <div class="jn-card">
@@ -141,6 +178,7 @@ if (jn_logged()) $signSt = jn_sign_official();
 
   <div class="jn-row" style="margin-top:16px">
     <a class="jn-btn ghost sm" href="./tool.php"><?php echo jn_icon('home', 15); ?>返回面板</a>
+    <a class="jn-btn ghost sm" href="./signin.php?probe=1" title="签到自检：把签名桥、登录、官方状态一次性列出来">自检</a>
   </div>
   <?php endif; ?>
 </div>
@@ -263,7 +301,13 @@ function step() {
   }, 3500);
 
   fetch('./signin.php?one=' + c.id, { credentials: 'same-origin' })
-    .then(function (r) { return r.json(); })
+    .then(function (r) {
+      return r.text().then(function (t) {
+        try { return JSON.parse(t); } catch (e) {
+          return { ok: false, msg: '服务端返回异常：' + String(t).replace(/\s+/g, ' ').slice(0, 120) };
+        }
+      });
+    })
     .then(function (j) {
       clearTimeout(slowTimer);
       if (j.need_app) {
@@ -275,6 +319,16 @@ function step() {
         return;
       }
       if (j.ok) okN++; else failN++;
+      /* 官方是「每天一次」：一次成功就等于今天签完了，不用再刷剩下 31 个板块 */
+      if (j.ok) {
+        addLog('签到', true, j.msg + (j.days ? '，连续 ' + j.days + ' 天' : ''));
+        idx = CATS.length; setProgress(idx);
+        el('hint').textContent = '今天已经签完了';
+        el('sum').textContent = '完成 · 已签到';
+        el('sum').style.color = '#38c172';
+        running = false; setRunning(false);
+        return;
+      }
       /* 官方说今日已签：直接把整轮收掉，不要继续一个个刷接口 */
       if (j.signed_today) {
         SIGNED_TODAY = true;
@@ -284,15 +338,21 @@ function step() {
         finish();
         return;
       }
-      addLog(c.name, j.ok, j.already ? '今日已签过' : j.msg);
-      idx++; setProgress(idx);
-      el('sum').textContent = '进行中 · 成功 ' + okN + ' · 失败 ' + failN;
-      waitThenStep();
+      /* 签到是「每天一次」，第一次没成就没必要再刷剩下 31 个板块，直接停并把原因留在屏幕上 */
+      addLog(c.name, false, j.msg || '签到失败');
+      el('hint').textContent = '没签上：' + (j.msg || '官方没给原因');
+      el('sum').textContent = '失败 · 已停止';
+      el('sum').style.color = '#e35b5b';
+      stopFlag = true; finish();
+      return;
     })
     .catch(function () {
       clearTimeout(slowTimer);
-      failN++; addLog(c.name, false, '网络异常'); idx++; setProgress(idx);
-      waitThenStep();
+      failN++; addLog(c.name, false, '连接失败（页面没拿到返回）');
+      el('hint').textContent = '连接失败：没拿到服务端返回，先重开一下 APK 再试';
+      el('sum').textContent = '失败 · 已停止';
+      el('sum').style.color = '#e35b5b';
+      stopFlag = true; finish();
     });
 }
 function finish() {
