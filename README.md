@@ -16,8 +16,8 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.6.9，签到纯 PHP 签名（已实测 32/32） | PENDING |
-| 网页部署包 | 整站源码 zip（12.9MB，含资源） | PENDING |
+| Android APK | v2.6.9，签到纯 PHP 签名（已实测 32/32） | https://aka.doubaocdn.com/s/MN5UI5zeob |
+| 网页部署包 | 整站源码 zip（12.9MB，含资源） | https://aka.doubaocdn.com/s/Uqd5LAnt6m |
 | 上一版 APK | v2.6.6（强制再签） | https://aka.doubaocdn.com/s/XG12vGVR94 |
 
 ## v2.6.9 更新（签到彻底修好：纯 PHP 签名，已实测 32/32）
