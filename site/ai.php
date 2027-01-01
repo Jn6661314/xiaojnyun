@@ -1,5 +1,6 @@
 <?php require_once __DIR__ . '/jn_core.php'; ?>
 <?php require_once __DIR__ . '/ui.php'; ?>
+<?php require_once __DIR__ . '/pubjs.php'; ?>
 <?php
 $msg = ''; $err = ''; $lines = array(); $ai_err = ''; $genDone = false;
 $genStyle = '日常'; $genN = 5;
@@ -120,10 +121,32 @@ $styles = array('日常', '游戏吐槽', '校园', '吃饭', '通勤', '熬夜'
           <?php foreach ($lines as $i => $ln): ?>
             <li>
               <div class="tt" data-t="<?php echo htmlspecialchars($ln, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($ln, ENT_QUOTES, 'UTF-8'); ?></div>
-              <button class="jn-btn sm ghost cp" type="button" onclick="cpText(this)">复制</button>
+              <div class="jn-row" style="gap:7px;flex-wrap:wrap">
+                <button class="jn-btn sm" type="button" data-pub="1"
+                  data-title="<?php echo htmlspecialchars(jn_title_from($ln), ENT_QUOTES, 'UTF-8'); ?>"
+                  data-body="<?php echo htmlspecialchars($ln, ENT_QUOTES, 'UTF-8'); ?>"
+                  onclick="publishAi(this)"><?php echo jn_icon('plus', 14); ?>一键发布</button>
+                <button class="jn-btn sm ghost cp" type="button" onclick="cpText(this)">复制</button>
+              </div>
             </li>
           <?php endforeach; ?>
         </ul>
+        <label class="ai-lab" style="margin-top:14px">发到哪个板块</label>
+        <select class="ai-in" id="aiCat">
+          <?php
+          $aiCatOpts = array();
+          $poolId = 2;
+          foreach (jn_cats_all() as $cid => $nm) { if (trim((string)$nm) === '泳池') { $poolId = (int)$cid; break; } }
+          foreach (jn_cats_all() as $cid => $nm) {
+              if ((int)$cid === $poolId) array_unshift($aiCatOpts, array((int)$cid, (string)$nm));
+              else $aiCatOpts[] = array((int)$cid, (string)$nm);
+          }
+          foreach (array_slice($aiCatOpts, 0, 24) as $co) {
+              echo '<option value="' . $co[0] . '"' . ($co[0] === $poolId ? ' selected' : '') . '>' . htmlspecialchars($co[1], ENT_QUOTES, 'UTF-8') . '</option>';
+          }
+          ?>
+        </select>
+        <div id="aiPubTip" style="margin-top:8px"></div>
         <div class="jn-row" style="margin-top:12px">
           <a class="jn-btn sm ghost" href="./water.php">去水帖面板</a>
           <a class="jn-btn sm ghost" href="./community.php">去社区看看</a>
@@ -135,7 +158,7 @@ $styles = array('日常', '游戏吐槽', '校园', '吃饭', '通勤', '熬夜'
   <div class="jn-card">
     <div class="jn-card-t"><?php echo jn_icon('shield', 17); ?>说明</div>
     <div class="ai-tip">
-      发帖本身走官方写接口，目前签名还没还原，所以这里是「生成文案 + 一键复制」，你粘到社区发帖框里发就行。<br>
+      装 APK 后可以在这里直接「一键发布」（走官方原生签名）；纯网页版没有原生库，点发布会提示去 APK 里发，仍可一键复制文案。<br>
       支持 OpenAI、DeepSeek、通义千问、Kimi、硅基流动、one-api 等所有 OpenAI 兼容接口。
     </div>
   </div>
@@ -161,5 +184,20 @@ function cpText(btn){
   }
 }
 </script>
+<script>
+function publishAi(btn){
+  var sel = document.getElementById('aiCat');
+  window.jnPublish({
+    title: btn.getAttribute('data-title'),
+    body: btn.getAttribute('data-body'),
+    btn: btn,
+    cat: sel ? sel.value : '',
+    catName: (sel && sel.options[sel.selectedIndex]) ? sel.options[sel.selectedIndex].text : '泳池',
+    tipKey: 'ai',
+    tipBox: document.getElementById('aiPubTip')
+  });
+}
+</script>
+<?php echo jn_publish_js(); ?>
 </body>
 </html>

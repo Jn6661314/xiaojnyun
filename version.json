@@ -1,24 +1,24 @@
 {
   "ver": "2.7.6",
   "tag": "v2.7.6",
-  "name": "v2.7.6 · 修热更新点了没反应 / APK 下不了",
+  "name": "v2.7.6 · 热更新/APK下载修好 + AI写内容一键发布 + 水帖交互",
   "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.7.6",
-  "body": "## v2.7.6（2027-01-01）\n\n**两个真原因都找到了**\n\n1. 热更新点了没反应：页面里用的是 `if (!confirm(...)) return;`，而手机壳（HlxChromeClient）没实现 `onJsConfirm`，WebView 里 `confirm()` 恒为 false；页面垫片又把 `window.confirm` 换成了自己的弹窗、同样恒返回 false。于是点一下等于立刻自己取消了，看起来就是没反应。\n   → 垫片新增 `window.jnAsk(msg, onOk, okText)`（确认后回调，不看返回值），热更新改用它：弹「下载最新网页包并替换当前网页文件？」，点「开始更新」才真的开始。\n2. APK 下不了：壳里只挂了 `WebViewClient` + `HlxChromeClient`，没设 `DownloadListener`，点 .apk 链接 WebView 既不下载也不报错。\n   → 壳里新增 `HlxDownloadListener`（`onDownloadStart` 走系统 `DownloadManager` 存到「下载」目录，带通知；失败退系统浏览器打开），并在 `MainActivity` 里 `setDownloadListener` 挂上。\n   → 「下载新 APK」按钮改成直接用 CDN 直链（`jn_apk_link()`：CDN 优先，没有才退回 Release 资产地址），国内下得动。\n\n**实测**\n- 页面脚本逐个 `node --check` 通过；`update.php` 渲染出的按钮指向 `aka.doubaocdn.com` 的 APK 直链。\n- dex 已重新汇编，含 `HlxDownloadListener`、`MainActivity` 里 `setDownloadListener` 调用（baksmali 反查确认）。\n\n**注意**\n- 这一版动了 APK 里的壳（不只是网页），必须装新 APK 才能生效；装完再点热更新就有反应了。\n",
+  "body": "## v2.7.6（2027-01-01）\n\n**两个真原因都找到了**\n\n1. 热更新点了没反应：页面里用的是 `if (!confirm(...)) return;`，而手机壳（HlxChromeClient）没实现 `onJsConfirm`，WebView 里 `confirm()` 恒为 false；页面垫片又把 `window.confirm` 换成了自己的弹窗、同样恒返回 false。于是点一下等于立刻自己取消了，看起来就是没反应。\n   → 垫片新增 `window.jnAsk(msg, onOk, okText)`（确认后回调，不看返回值），热更新改用它：弹「下载最新网页包并替换当前网页文件？」，点「开始更新」才真的开始。\n2. APK 下不了：壳里只挂了 `WebViewClient` + `HlxChromeClient`，没设 `DownloadListener`，点 .apk 链接 WebView 既不下载也不报错。\n   → 壳里新增 `HlxDownloadListener`（`onDownloadStart` 走系统 `DownloadManager` 存到「下载」目录，带通知；失败退系统浏览器打开），并在 `MainActivity` 里 `setDownloadListener` 挂上。\n   → 「下载新 APK」按钮改成直接用 CDN 直链（`jn_apk_link()`：CDN 优先，没有才退回 Release 资产地址），国内下得动。\n\n**实测**\n- 页面脚本逐个 `node --check` 通过；`update.php` 渲染出的按钮指向 `aka.doubaocdn.com` 的 APK 直链。\n- dex 已重新汇编，含 `HlxDownloadListener`、`MainActivity` 里 `setDownloadListener` 调用（baksmali 反查确认）。\n\n**另外两个（同一版）**\n\n- AI 写内容页（ai.php）现在能一键发布了：每条生成结果都带「一键发布」，走新的 `pubpost.php`（官方原生签名，只在 APK 内可用），可以选发到哪个板块；成功后就地显示「已发到 X · 打开帖子」，失败显示具体原因 + 重试。\n- 一键水帖（water.php）交互重做：按钮点下去变「发布中…」并锁住其他发布按钮（不会连点发两条）；结果不再用弹窗，改成按钮下方一行状态；成功显示「已发到「泳池」· #帖子ID · 打开帖子」，不再强制 0.7 秒跳走；失败给原因 + 重试；发布过的条目按钮变「已发布」。编辑器新增板块下拉（默认泳池）。\n- 顺手修了个坑：`jn_post_create` 返回的帖子 ID 在 `_post_id` 里，旧代码只找 postID/postId/id，所以发布成功后拿不到帖子链接——现在认 `_post_id`。\n- 生成文案是整页 POST，以前会把编辑器内容刷掉；现在提交前把标题/正文存 sessionStorage，回来自动填回去，生成中按钮显示「生成中…」。\n\n**注意**\n- 这一版动了 APK 里的壳（不只是网页），必须装新 APK 才能生效；装完再点热更新就有反应了。\n",
   "assets": [
     {
       "name": "xiaojn_v2.7.6.apk",
       "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.6/xiaojn_v2.7.6.apk",
-      "size": 42900857
+      "size": 42905087
     },
     {
       "name": "xiaojn_v2.7.6_web.zip",
       "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.6/xiaojn_v2.7.6_web.zip",
-      "size": 12883910
+      "size": 12888282
     }
   ],
   "cdndl": {
-    "apk": "https://aka.doubaocdn.com/s/EUttcVaOzJ",
-    "www": "https://aka.doubaocdn.com/s/KWh9kYbg9K"
+    "apk": "https://aka.doubaocdn.com/s/6ciTUMBkc1",
+    "www": "https://aka.doubaocdn.com/s/W72EDjH8ve"
   },
-  "ts": 1798788140
+  "ts": 1798788281
 }

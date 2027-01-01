@@ -1,5 +1,6 @@
 <?php require_once __DIR__ . '/jn_core.php'; ?>
 <?php require_once __DIR__ . '/ui.php'; ?>
+<?php require_once __DIR__ . '/pubjs.php'; ?>
 <?php
 $posts = array(); $ai_err = ''; $genDone = false; $style = '日常'; $n = 5;
 $poolsCid = 2;
@@ -105,8 +106,22 @@ $fmts = array(
       <button class="jn-btn sm ghost" type="button" onclick="copyImgTags(this)">复制图片标签</button>
     </div>
     <div class="jn-sub" style="margin-top:7px;font-size:12px">上传后拿到的是本站直链（云端版可外链）；官方图床需要葫芦侠 CDN 权限，本站通道更适合自己看图。</div>
+    <label class="wt-lab" style="margin-top:12px">发到哪个板块</label>
+    <select class="wt-in" id="edCat">
+      <?php
+      $catOpts = array();
+      foreach (jn_cats_all() as $cid => $nm) {
+          if ((int)$cid === $poolsCid) { array_unshift($catOpts, array((int)$cid, (string)$nm)); }
+          else { $catOpts[] = array((int)$cid, (string)$nm); }
+      }
+      $catOpts = array_slice($catOpts, 0, 24);
+      foreach ($catOpts as $co) {
+          echo '<option value="' . $co[0] . '"' . ($co[0] === (int)$poolsCid ? ' selected' : '') . '>' . htmlspecialchars($co[1], ENT_QUOTES, 'UTF-8') . '</option>';
+      }
+      ?>
+    </select>
     <div class="jn-row" style="margin-top:12px">
-      <button class="jn-btn" type="button" onclick="publishEditor(this)"><?php echo jn_icon('plus', 15); ?>一键发布到泳池</button>
+      <button class="jn-btn" type="button" data-pub="1" onclick="publishEditor(this)"><?php echo jn_icon('plus', 15); ?>一键发布</button>
       <button class="jn-btn ghost" type="button" onclick="copyPost(this)">复制标题+正文</button>
     </div>
     <div class="jn-row" style="margin-top:9px">
@@ -116,7 +131,7 @@ $fmts = array(
 
   <div class="jn-card">
     <div class="jn-card-t"><?php echo jn_icon('spark', 17); ?>生成文案<span class="jn-tag"><?php echo $hasAI ? '我的 AI' : '内置语料'; ?></span></div>
-    <form method="post">
+    <form method="post" id="genForm">
       <input type="hidden" name="act" value="gen">
       <label class="wt-lab">几条</label>
       <select class="wt-in" name="n">
@@ -150,7 +165,7 @@ $fmts = array(
                 <button class="jn-btn sm" type="button"
                   data-title="<?php echo htmlspecialchars($po['title'], ENT_QUOTES, 'UTF-8'); ?>"
                   data-body="<?php echo htmlspecialchars($po['body'], ENT_QUOTES, 'UTF-8'); ?>"
-                  onclick="publishOne(this)"><?php echo jn_icon('plus', 14); ?>一键发布</button>
+                  data-pub="1" onclick="publishOne(this)"><?php echo jn_icon('plus', 14); ?>一键发布</button>
                 <button class="jn-btn sm ghost" type="button" onclick="fillEditor(this)">填入编辑器</button>
                 <button class="jn-btn sm ghost" type="button" onclick="cpText(this)">复制</button>
               </div>
@@ -273,41 +288,52 @@ function fillEditor(btn){
   document.getElementById('edBody').value = bEl ? (bEl.getAttribute('data-t') || bEl.innerText || '') : '';
   document.getElementById('edTitle').scrollIntoView({behavior:'smooth', block:'center'});
 }
-function jnPost(title, body, btn, label){
-  title = (title || '').trim(); body = (body || '').trim();
-  if (!title || !body) { alert('标题和正文都要有'); return; }
-  if (btn) { btn.disabled = true; btn.dataset.label = btn.textContent; btn.textContent = '发布中…'; }
-  var fd = new URLSearchParams();
-  fd.append('act', 'publish'); fd.append('title', title); fd.append('body', body);
-  fetch('water.php', { method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: fd.toString() })
-    .then(function(r){ return r.json(); })
-    .then(function(j){
-      if (btn) { btn.disabled = false; btn.textContent = (j && j.ok) ? '已发布' : '发布失败'; }
-      if (j && j.ok) {
-        btn && (btn.textContent = '已发布');
-        var tip = document.createElement('div');
-        tip.className = 'jn-alert ok';
-        tip.style.margin = '8px 0 0';
-        tip.innerHTML = '已发到泳池' + (j.url ? ' · <a href="' + j.url + '">一键打开帖子</a>' : '');
-        (btn ? btn.parentNode.parentNode : document.body).appendChild(tip);
-        if (j.url) setTimeout(function(){ location.href = j.url; }, 700);
-        setTimeout(function(){ if (btn) btn.textContent = btn.dataset.label || '一键发布'; }, 2600);
-      } else {
-        var m = (j && j.msg) || '发布失败';
-        alert(m);
-        setTimeout(function(){ if (btn) btn.textContent = btn.dataset.label || '一键发布'; }, 1600);
-      }
-    })
-    .catch(function(){
-      if (btn) { btn.disabled = false; btn.textContent = btn.dataset.label || '一键发布'; }
-      alert('网络异常，没发出去');
+/* 生成文案是整页 POST，刷新后编辑器内容会丢：提交前存一份草稿，回来再填回去 */
+(function () {
+  var KEY = 'jn_water_draft';
+  function save() {
+    try {
+      sessionStorage.setItem(KEY, JSON.stringify({
+        t: document.getElementById('edTitle').value,
+        b: document.getElementById('edBody').value
+      }));
+    } catch (e) {}
+  }
+  function load() {
+    try {
+      var d = sessionStorage.getItem(KEY);
+      if (!d) return;
+      d = JSON.parse(d);
+      var t = document.getElementById('edTitle'), b = document.getElementById('edBody');
+      if (t && !t.value && d.t) t.value = d.t;
+      if (b && !b.value && d.b) b.value = d.b;
+    } catch (e) {}
+  }
+  load();
+  var f = document.getElementById('genForm');
+  if (f) {
+    f.addEventListener('submit', function () {
+      save();
+      var btn = f.querySelector('button[type=submit]');
+      if (btn) { btn.disabled = true; btn.textContent = '生成中…'; }
     });
+  }
+  var out = document.querySelector('.wt-out');
+  if (out) setTimeout(function () { out.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 220);
+})();
+
+function jnPost(title, body, btn, label){
+  var sel = document.getElementById('edCat');
+  var o = { title: title, body: body, btn: btn };
+  if (sel) { o.cat = sel.value; o.catName = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : '泳池'; }
+  else { o.catName = '泳池'; }
+  window.jnPublish(o);
 }
 function publishOne(btn){
   jnPost(btn.getAttribute('data-title'), btn.getAttribute('data-body'), btn, '一键发布');
 }
 function publishEditor(btn){
-  jnPost(document.getElementById('edTitle').value, document.getElementById('edBody').value, btn, '一键发布到泳池');
+  jnPost(document.getElementById('edTitle').value, document.getElementById('edBody').value, btn, '一键发布');
 }
 function copyRaw(t, btn, label){
   function done(ok){ btn.textContent = ok ? '已复制' : '复制失败'; setTimeout(function(){ btn.textContent = label; }, 1200); }
@@ -327,5 +353,6 @@ function cpText(btn){
     document.body.appendChild(ta); ta.select(); var ok=document.execCommand('copy'); document.body.removeChild(ta); done(ok); } catch(e){ done(false); } }
 }
 </script>
+<?php echo jn_publish_js(); ?>
 </body>
 </html>
