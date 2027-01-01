@@ -4,6 +4,12 @@
 
 > 仅用于个人账号的浏览与自动化，不含广告、诱导关注、拉新或任何盈利手段。请遵守平台规则，风险自负。
 
+## v2.7.4 · 开屏只在第一次打开时显示
+
+- 开屏页「与谁同行 / 立即开始」以前每次启动都拦一道，现在只在第一次打开时出现，之后直接进面板。
+- PHP 端写 `jn_intro=1` cookie（10 年），见过就 302 到 /tool.php；cookie 被清掉时页面里的 JS 再用 localStorage 兜一层。
+- 想再看开屏：`/index.php?again=1`。
+
 ## v2.7.3 · 修「检查更新」总是报旧版 + 热更新进度条
 
 - 原来读 main 分支的 version.json，被 CDN 缓存卡在 v2.7.0；现在改成「先按 302 取最新 tag → 再按 tag 路径取 version.json」，tag 路径不可变，绕开缓存。
@@ -15,7 +21,7 @@
 
 ## 版本
 
-- 站点 / App：**v2.7.3**（2027-01-01）· 审核帖查看 + 国内镜像加速 + 签到节奏自定义 + 检查更新改按 tag 取版本
+- 站点 / App：**v2.7.4**（2027-01-01）· 开屏仅首次 + 热更新进度条 + 审核帖查看 + 国内镜像加速 + 签到节奏自定义
 - 底座：小Jn云端版（171 个 PHP 页，一页未删）+ 葫芦侠3楼网页版二版前端；站点共 197 个 PHP 页
 - App 包名 `com.jn.hlxtool`，minSdk 21 / targetSdk 28，内置 PHP 8 服务，端口 8080
 - 页面实测：197 个 PHP 页在 MuMu 模拟器（Android 15 / x86_64）里带登录态逐页真实请求，**0 报错、0 空白、0 致命错误**
@@ -25,8 +31,8 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.7.3，审核帖查看 / 镜像加速更新 / 签到节奏 | https://aka.doubaocdn.com/s/4ULuLUEZmb |
-| 网页部署包 | 整站源码 zip（12.9MB，含资源；也是热更新用的包） | https://aka.doubaocdn.com/s/SufaYOm47U |
+| Android APK | v2.7.4，开屏仅首次 / 热更新进度条 / 审核帖查看 | https://aka.doubaocdn.com/s/wjLYZfjbeV |
+| 网页部署包 | 整站源码 zip（12.9MB，含资源；也是热更新用的包） | https://aka.doubaocdn.com/s/6qrvkbKCZc |
 | 版本信息 | App 内「检查更新」读的就是这个文件 | [version.json](version.json) |
 | 上一版 APK | v2.6.6（强制再签） | https://aka.doubaocdn.com/s/XG12vGVR94 |
 

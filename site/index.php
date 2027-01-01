@@ -3,7 +3,16 @@
 <?php
 error_reporting(0);
 
-/* 以前这里会自动跳去 tool.php，留一瞬的闪烁，现在不跳了：首页就停在首页，面板从“立即开始”进 */
+/* 开屏页只在第一次打开时露一次脸：见过就直接进面板，省得每次开机都点一遍“立即开始”。
+   想再看一眼就 /index.php?again=1 */
+$jn_intro_seen = (isset($_COOKIE['jn_intro']) && $_COOKIE['jn_intro'] === '1');
+$jn_intro_again = isset($_GET['again']);
+if ($jn_intro_seen && !$jn_intro_again) {
+    setrawcookie("jn_intro", "1", time() + 86400 * 3650, "/");
+    header('Location: /tool.php');
+    exit;
+}
+setrawcookie("jn_intro", "1", time() + 86400 * 3650, "/");
 setrawcookie("s","huajimc",time()+3600 * 24 * 365);
 ?>
 <link rel="stylesheet" href="css/index.css" />
@@ -28,6 +37,21 @@ setrawcookie("s","huajimc",time()+3600 * 24 * 365);
         <meta name="description"  content="本站为小Jn官网、小Jn葫芦侠批量管理功能包括有葫芦侠自动回复，自动水帖，自动乞讨、自动签到、自动卖关注、转移葫芦、批量点赞、批量关注、发涩图，等"/>
       
 		<link href="css/bootstrap.min.css" rel="stylesheet">
+		<script>
+			/* 手机壳有时会清 cookie，localStorage 还在，就靠它兜住，别每次开机都看开屏 */
+			(function () {
+				try {
+					var again = /[?&]again=1/.test(location.search);
+					if (!again && localStorage.getItem('jn_intro') === '1') location.replace('/tool.php');
+					var btn = document.querySelector('a[href="/tool.php"]');
+					document.addEventListener('click', function (e) {
+						var a = e.target && e.target.closest ? e.target.closest('a[href="/tool.php"]') : null;
+						if (a) { try { localStorage.setItem('jn_intro', '1'); } catch (err) {} }
+					}, true);
+				} catch (e) {}
+			})();
+		</script>
+
 		<link href="css/font-awesome.min.css" rel="stylesheet">
 		<link href="css/owl.carousel.min.css" rel="stylesheet">
 		<link href="css/owl.theme.min.css" rel="stylesheet">
