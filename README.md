@@ -6,7 +6,7 @@
 
 ## 版本
 
-- 站点 / App：**v2.6.4**（2026-12-28）
+- 站点 / App：**v2.6.5**（2027-01-01）
 - 底座：小Jn云端版（171 个 PHP 页，一页未删）+ 葫芦侠3楼网页版二版前端；站点共 197 个 PHP 页
 - App 包名 `com.jn.hlxtool`，minSdk 21 / targetSdk 28，内置 PHP 8 服务，端口 8080
 - 页面实测：197 个 PHP 页在 MuMu 模拟器（Android 15 / x86_64）里带登录态逐页真实请求，**0 报错、0 空白、0 致命错误**
@@ -16,9 +16,18 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.6.4，签到改官方新接口 + 原生签名（APK 内可签） | https://aka.doubaocdn.com/s/NtbHSnVuyO |
-| 网页部署包 | 整站源码 zip（12.9MB，含资源） | https://aka.doubaocdn.com/s/VzPaN7OXvh |
-| 上一版 APK | v2.6.3（短信/语音验证码登录修复） | https://aka.doubaocdn.com/s/dhTsSOcUfZ |
+| Android APK | v2.6.5，签到脚本纯 JSON 输出 + 单次签 + 自检探针 | https://aka.doubaocdn.com/s/kP02VFaUUN |
+| 网页部署包 | 整站源码 zip（12.9MB，含资源） | https://aka.doubaocdn.com/s/ZcPRJ1X8iW |
+| 上一版 APK | v2.6.4（签到改官方新接口 + 原生签名） | https://aka.doubaocdn.com/s/NtbHSnVuyO |
+
+## v2.6.5 更新（签到「网络异常」修复 + 单次签 + 自检）
+
+- **现象**：2.6.4 里点开始，32 个板块全部「失败 · 网络异常」，一个也没签上
+- **根因**：签到接口那条分支的响应必须是**纯 JSON**，但 APK 内 `php.ini` 是 `display_errors = On`，签到分支里任何一条 notice / warning / 致命错误都会被打进响应体前面，网页拿到的就不是 JSON → 前端 JSON.parse 失败 → 一律显示「网络异常」（页面本身却能正常打开，因为整页渲染不产生这些输出）
+- **修复**：`signin.php?one=` 分支改成「先 `@ini_set('display_errors','0')` + `ob_end_clean()` 清缓冲 → 全程 try/catch(Throwable) → 输出前再清一次缓冲 → `json_encode(..., JSON_INVALID_UTF8_SUBSTITUTE)` 兜底」。任何异常都会变成一条能读的「签到出错：xxx」，不会再退化成「网络异常」
+- **签到改成单次**：葫芦侠签到本来每天只算一次，以前却按板块刷 32 次。现在一次成功就收尾（「今天已经签完了 · 连续 N 天」），一次失败也立刻停下并把官方原话留在屏幕上，不再刷出 32 条失败记录
+- **新增自检**：签到页底部「自检」＝ `signin.php?probe=1`，一次列出 PHP 版本 / 登录态 / 签名桥可用性 / 签名样本 / 今日是否已签 / 连续天数。再出问题截图这一页就能定位到具体哪一步
+- **前端容错**：`fetch` 改成先读文本再 `JSON.parse`，解析失败时把服务端真实返回的前 120 字直接显示出来（以前只会说「网络异常」）
 
 ## v2.6.4 更新（签到按官方新接口重造）
 
