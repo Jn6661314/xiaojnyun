@@ -72,7 +72,7 @@ setrawcookie("s","huajimc",time()+3600 * 24 * 365);
 									<span class="icon-bar"></span>
 									<span class="icon-bar"></span>
 							
-								<a class="navbar-brand default-logo scroll" href="#home"><img src="images/logo.png" alt="logo"> 小Jn</a>
+								<a class="navbar-brand default-logo scroll" href="#home"><img src="images/logo.webp" alt="logo"> 小Jn</a>
 							</div>
 
 							
@@ -251,7 +251,7 @@ setrawcookie("s","huajimc",time()+3600 * 24 * 365);
 						</div> 
 					</div>
 					<div class="col-md-7 col-xs-12">
-						<div class="about-img"><img class="img-responsive" src="images/about-us.png" alt="about us image"></div>
+						<div class="about-img"><img class="img-responsive" src="images/about-us.webp" alt="about us image"></div>
 					</div>
 				</div>
 			</div>

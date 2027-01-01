@@ -1,6 +1,6 @@
 <?php
 /* ===================================================================
- * ui.php —— 小Jn 统一设计系统（v2.7.6 · 热更新点击修复 + APK 下载监听 + 界面出处署名）
+ * ui.php —— 小Jn 统一设计系统（v2.7.7 · 体积瘦身 + 去毛玻璃重绘）
  *  设计语言：深空灰底 + 蓝绿强调 + 大圆角卡片 + 手绘线性 SVG 图标
  * =================================================================== */
 
@@ -78,7 +78,7 @@ a{color:var(--acc);text-decoration:none}
 .jn-sub{color:var(--tx2);font-size:13px;margin-bottom:4px}
 .jn-card{background:linear-gradient(180deg,rgba(26,35,46,.80),rgba(16,22,29,.86));border:1px solid rgba(120,160,210,.14);
   border-radius:var(--r-lg);padding:16px;margin-top:14px;box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.05);
-  backdrop-filter:blur(16px) saturate(1.1);-webkit-backdrop-filter:blur(16px) saturate(1.1)}
+}
 .jn-card.tight{padding:13px}
 .jn-card h2,.jn-card-t{font-size:15px;font-weight:650;margin:0 0 12px;display:flex;align-items:center;gap:8px}
 .jn-card h2 svg,.jn-card-t svg{color:var(--acc)}
@@ -86,7 +86,7 @@ a{color:var(--acc);text-decoration:none}
 .jn-hero{background:linear-gradient(150deg,rgba(22,40,63,.86),rgba(12,18,26,.92) 62%);
   border:1px solid rgba(96,150,220,.22);border-radius:var(--r-lg);padding:16px;margin-top:14px;position:relative;
   overflow:hidden;box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.06);
-  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+}
 .jn-hero:before{content:"";position:absolute;inset:0;background:url(./img/bg-hero.jpg) center/cover no-repeat;
   opacity:.30;mix-blend-mode:screen;pointer-events:none}
 .jn-hero>*{position:relative;z-index:1}
@@ -101,7 +101,7 @@ a{color:var(--acc);text-decoration:none}
 .jn-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;position:relative;z-index:1}
 .jn-stat{background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));
   border:1px solid rgba(130,175,230,.16);border-radius:var(--r-md);padding:9px 10px;
-  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+}
 .jn-stat b{display:block;font-size:16px;font-weight:700}
 .jn-stat i{font-style:normal;font-size:11px;color:var(--tx3)}
 .jn-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:11px 16px;border-radius:var(--r-md);
@@ -120,7 +120,7 @@ a{color:var(--acc);text-decoration:none}
 .jn-tile{background:linear-gradient(170deg,rgba(30,41,54,.78),rgba(17,23,30,.84));border:1px solid rgba(120,160,210,.14);
   border-radius:var(--r-md);padding:14px 10px 12px;display:flex;flex-direction:column;align-items:center;gap:7px;
   color:var(--tx);text-align:center;box-shadow:inset 0 1px 0 rgba(255,255,255,.045);
-  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);position:relative;overflow:hidden}
+position:relative;overflow:hidden}
 .jn-tile:before{content:"";position:absolute;left:0;right:0;top:0;height:52%;pointer-events:none;border-radius:inherit;
   background:linear-gradient(180deg,rgba(255,255,255,.05),transparent)}
 .jn-tile:active{background:#212b37;border-color:#38506c}
@@ -138,7 +138,7 @@ a{color:var(--acc);text-decoration:none}
 .jn-field label{display:block;font-size:12.5px;color:var(--tx2);margin-bottom:6px}
 input[type=text],input[type=password],input[type=tel],textarea,select{width:100%;padding:12px 13px;
   border-radius:var(--r-md);border:1px solid rgba(130,170,220,.18);background:rgba(9,13,18,.72);color:var(--tx);
-  font-size:15px;outline:none;font-family:inherit;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  font-size:15px;outline:none;font-family:inherit}
 input:focus,textarea:focus{border-color:#3f74c8;box-shadow:0 0 0 3px rgba(63,140,255,.14)}
 textarea{min-height:96px;resize:vertical;line-height:1.5}
 .jn-kv{display:flex;justify-content:space-between;gap:10px;padding:9px 0;font-size:13.5px;border-bottom:1px solid #1c242e}
@@ -177,7 +177,7 @@ table.jn-table{width:100%;border-collapse:collapse;font-size:13px}
 .wrap{max-width:720px;margin:0 auto;padding:16px 14px 48px}
 .dim{color:var(--tx2);font-size:12.5px}
 .card{background:linear-gradient(180deg,rgba(26,35,46,.80),rgba(16,22,29,.86));border:1px solid rgba(120,160,210,.14);
-  border-radius:var(--r-lg);padding:16px;margin-top:14px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+  border-radius:var(--r-lg);padding:16px;margin-top:14px}
 .card h2{font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:11px 16px;border-radius:var(--r-md);
   border:1px solid transparent;background:linear-gradient(180deg,#4b93ff,#2a6fd6);color:#fff;font-size:14px;

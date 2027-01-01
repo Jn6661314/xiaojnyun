@@ -4,6 +4,12 @@
 
 > 仅用于个人账号的浏览与自动化，不含广告、诱导关注、拉新或任何盈利手段。请遵守平台规则，风险自负。
 
+## v2.7.7 · 瘦身 47%（42.9MB → 22.8MB）
+
+- 砍掉 `libicudata.so.79`（32MB，压缩后 12.2MB）：ICU 的国际化数据，只有 `intl` 才读，197 个页面一行没用过。换成 16KB 替身 .so，只导出 `icudt79_dat` 让 ICU 库能加载，数据块不装。
+- 站点资源 21MB → 11MB：`images/logo.png`（2896×2896、2.1MB，只当导航小图标）缩到 640 宽转 webp 33KB；`hm.jpg`→39KB、`xiaogz .png`→72KB、`about-us.png`→92KB、`ouh.jpg`→69KB；删 `*.map`、`.eot`/SVG 字体、重复 Roboto woff、无人引用的图。
+- 去卡顿：卡片上 6 处 `backdrop-filter` 毛玻璃全去掉，背景 `background-attachment:fixed` 去掉（滚动整页重绘）。首次解压从 ~87MB 降到 ~55MB。
+
 ## v2.7.6 · 修热更新点击无反应 / APK 下不了 / AI 写内容也能一键发布
 
 - 热更新点了没反应：`confirm()` 在 WebView 里恒 false，`if (!confirm()) return` 等于自己取消。新增 `window.jnAsk()` 回调式确认。
@@ -40,7 +46,7 @@
 
 ## 版本
 
-- 站点 / App：**v2.7.6**（2027-01-01）· 修热更新点击 / APK 下载 + AI 写内容一键发布 + 水帖交互重做
+- 站点 / App：**v2.7.7**（2027-01-01）· 瘦身 47%（42.9MB → 22.8MB）+ 去毛玻璃卡顿
 - 底座：小Jn云端版（171 个 PHP 页，一页未删）+ 葫芦侠3楼网页版二版前端；站点共 197 个 PHP 页
 - App 包名 `com.jn.hlxtool`，minSdk 21 / targetSdk 28，内置 PHP 8 服务，端口 8080
 - 页面实测：197 个 PHP 页在 MuMu 模拟器（Android 15 / x86_64）里带登录态逐页真实请求，**0 报错、0 空白、0 致命错误**
@@ -50,8 +56,8 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.7.6，热更新修复 / APK 下载 / 界面出处署名 | https://aka.doubaocdn.com/s/6ciTUMBkc1 |
-| 网页部署包 | 整站源码 zip（12.9MB，含资源；也是热更新用的包） | https://aka.doubaocdn.com/s/W72EDjH8ve |
+| Android APK | v2.7.7，22.8MB（比上版小 20MB），必须装新包 | https://aka.doubaocdn.com/s/nQJIAheMH4 |
+| 网页部署包 | 整站源码 zip（5.6MB，含资源；也是热更新用的包） | https://aka.doubaocdn.com/s/4yv9aCbUSs |
 | 版本信息 | App 内「检查更新」读的就是这个文件 | [version.json](version.json) |
 | 上一版 APK | v2.6.6（强制再签） | https://aka.doubaocdn.com/s/XG12vGVR94 |
 

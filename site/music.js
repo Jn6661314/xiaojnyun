@@ -23,8 +23,8 @@ $("#music").on('ended',function(){
 });
 function c(){
 var imgObj = document.getElementById("d");
-var Flag=(imgObj.getAttribute("src",2)=="/xiaogz .png");
-imgObj.src=Flag?"/gz22.png":"/xiaogz .png";
+var Flag=(imgObj.getAttribute("src",2)=="/xiaogz .webp");
+imgObj.src=Flag?"/gz22.png":"/xiaogz .webp";
 }
 function loadCssCode(code){
     var style = document.createElement('style');

@@ -276,7 +276,7 @@ EOF;
    
           <a href="/gzapi.php?uid=18925902"
   <li class="mdui-list-item mdui-ripple">
-    <div class="mdui-list-item-avatar"><img src="hm.jpg"/></div>
+    <div class="mdui-list-item-avatar"><img src="hm.webp"/></div>
     <div class="mdui-list-item-content">
       <div class="mdui-list-item-title">远方一抹晚霞</div>
       <div class="mdui-list-item-text mdui-list-item-one-line"><span class="mdui-text-color-theme-text"></span>我就是一名普普通通的白嫖怪呀！</div>
@@ -294,7 +294,7 @@ EOF;
   </li> 
       <a href="/gzapi.php?uid=128335"
   <li class="mdui-list-item mdui-ripple">
-    <div class="mdui-list-item-avatar"><img src="ouh.jpg"/></div>
+    <div class="mdui-list-item-avatar"><img src="ouh.webp"/></div>
     <div class="mdui-list-item-content">
       <div class="mdui-list-item-title">欧皇</div>
       <div class="mdui-list-item-text mdui-list-item-one-line"><span class="mdui-text-color-theme-text"></span> - 我就是一歌手</div>
