@@ -8,6 +8,7 @@
 
 - 原来读 main 分支的 version.json，被 CDN 缓存卡在 v2.7.0；现在改成「先按 302 取最新 tag → 再按 tag 路径取 version.json」，tag 路径不可变，绕开缓存。
 - 取 tag 的两个坑也修了：请求自带 cert.pem 会报 self-signed 证书（改成先用系统证书、失败再不验）；匹配 tag 的正则把 `#` 同时当分隔符和字符类内容，PCRE 报 Unknown modifier（换 `~`）。
+- `releases/latest` 的 302 会被多节点缓存来回跳（同一秒里 v2.7.3 / v2.7.2 交替），改成读 `releases.atom` 取最大版本号，连测三次都稳定返回 v2.7.3。
 - jsDelivr 镜像链接拼接修正为 `gh/<user>/<repo>@<ref>/<path>`。
 - 实测 `update.php?json=1` 返回 `cur 2.7.3 / tag v2.7.3 / has_new 0`。
 
@@ -23,8 +24,8 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.7.3，审核帖查看 / 镜像加速更新 / 签到节奏 | https://aka.doubaocdn.com/s/8zvLVV87Mj |
-| 网页部署包 | 整站源码 zip（12.9MB，含资源；也是热更新用的包） | https://aka.doubaocdn.com/s/sgfsJVlE2U |
+| Android APK | v2.7.3，审核帖查看 / 镜像加速更新 / 签到节奏 | https://aka.doubaocdn.com/s/BVfB7NlZLq |
+| 网页部署包 | 整站源码 zip（12.9MB，含资源；也是热更新用的包） | https://aka.doubaocdn.com/s/491V4UcO5X |
 | 版本信息 | App 内「检查更新」读的就是这个文件 | [version.json](version.json) |
 | 上一版 APK | v2.6.6（强制再签） | https://aka.doubaocdn.com/s/XG12vGVR94 |
 

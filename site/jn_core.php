@@ -2203,18 +2203,50 @@ function jn_mirror_probe($url, $timeout = 12, $noVerify = false)
    拿到 tag 之后再去取 <tag>/version.json —— 这条路径不可变，不会被 raw 的旧缓存骗 */
 function jn_latest_tag()
 {
-    $url = 'https://github.com/' . JN_REPO . '/releases/latest';
+    /* GitHub 的 releases/latest 是 302，多节点缓存会来回跳（实测同一秒内 v2.7.3 / v2.7.2 交替），
+       所以先读 releases.atom（按发布时间倒序、带全部 tag），取版本号最大的那个，稳。 */
+    $tags = array();
     for ($pass = 0; $pass < 2; $pass++) {
-        $loc = '';
         $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, $url);
-        curl_setopt($ch, CURLOPT_NOBODY, 1);
-        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, 0);
+        curl_setopt($ch, CURLOPT_URL, 'https://github.com/' . JN_REPO . '/releases.atom');
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, 1);
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 8);
         curl_setopt($ch, CURLOPT_TIMEOUT, 15);
         curl_setopt($ch, CURLOPT_USERAGENT, 'jn-toolbox/' . JN_APP_VER);
-        /* 第一次用系统证书；机器上 CA 不全（或 cert.pem 过期）时第二次干脆不验，别为了一个版本号卡住 */
         if ($pass === 1) {
+            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
+            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+        }
+        $body = curl_exec($ch);
+        curl_close($ch);
+        if (is_string($body) && $body !== '') {
+            if (preg_match_all('~releases/tag/([A-Za-z0-9._\-]+)~', $body, $m)) {
+                foreach ($m[1] as $t) {
+                    $t = preg_replace('~^v~', '', $t);
+                    if (preg_match('~^\d+(\.\d+)*$~', $t)) $tags[] = $t;
+                }
+            }
+            if ($tags) break;
+        }
+    }
+    if ($tags) {
+        usort($tags, 'version_compare');
+        return 'v' . end($tags);
+    }
+
+    /* 退路：啃 releases/latest 的 302，多试两次取大的 */
+    $best = '';
+    for ($i = 0; $i < 3; $i++) {
+        $loc = '';
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_URL, 'https://github.com/' . JN_REPO . '/releases/latest');
+        curl_setopt($ch, CURLOPT_NOBODY, 1);
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, 0);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 8);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 12);
+        curl_setopt($ch, CURLOPT_USERAGENT, 'jn-toolbox/' . JN_APP_VER);
+        if ($i > 0) {
             curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
             curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
         }
@@ -2224,12 +2256,12 @@ function jn_latest_tag()
         });
         curl_exec($ch);
         curl_close($ch);
-        if ($loc !== '') {
-            if (preg_match('~/releases/tag/([^/?#]+)~', $loc, $m)) return $m[1];
-            return '';
+        if ($loc !== '' && preg_match('~/releases/tag/([^/?#]+)~', $loc, $m)) {
+            if ($best === '' || version_compare(ltrim($m[1], 'v'), ltrim($best, 'v')) > 0) $best = $m[1];
+            if ($i > 0) break;
         }
     }
-    return '';
+    return $best;
 }
 
 
