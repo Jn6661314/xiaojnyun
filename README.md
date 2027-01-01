@@ -4,13 +4,14 @@
 
 > 仅用于个人账号的浏览与自动化，不含广告、诱导关注、拉新或任何盈利手段。请遵守平台规则，风险自负。
 
-## v2.7.3 · 修「检查更新」总是报旧版
+## v2.7.3 · 修「检查更新」总是报旧版 + 热更新进度条
 
 - 原来读 main 分支的 version.json，被 CDN 缓存卡在 v2.7.0；现在改成「先按 302 取最新 tag → 再按 tag 路径取 version.json」，tag 路径不可变，绕开缓存。
 - 取 tag 的两个坑也修了：请求自带 cert.pem 会报 self-signed 证书（改成先用系统证书、失败再不验）；匹配 tag 的正则把 `#` 同时当分隔符和字符类内容，PCRE 报 Unknown modifier（换 `~`）。
 - `releases/latest` 的 302 会被多节点缓存来回跳（同一秒里 v2.7.3 / v2.7.2 交替），改成读 `releases.atom` 取最大版本号，连测三次都稳定返回 v2.7.3。
 - jsDelivr 镜像链接拼接修正为 `gh/<user>/<repo>@<ref>/<path>`。
 - 实测 `update.php?json=1` 返回 `cur 2.7.3 / tag v2.7.3 / has_new 0`。
+- 热更新加了进度条：NDJSON 边干边吐，显示百分比 / 已下大小 / 速度 / 剩余秒数，解压与替换阶段也有文案；再配 `?hotprog=1` 轮询兜底。沙盒实测 12.8MB 包 2.6 秒走完全阶段。
 
 ## 版本
 
@@ -24,8 +25,8 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.7.3，审核帖查看 / 镜像加速更新 / 签到节奏 | https://aka.doubaocdn.com/s/BVfB7NlZLq |
-| 网页部署包 | 整站源码 zip（12.9MB，含资源；也是热更新用的包） | https://aka.doubaocdn.com/s/491V4UcO5X |
+| Android APK | v2.7.3，审核帖查看 / 镜像加速更新 / 签到节奏 | https://aka.doubaocdn.com/s/GDGFw71kXo |
+| 网页部署包 | 整站源码 zip（12.9MB，含资源；也是热更新用的包） | https://aka.doubaocdn.com/s/rtrO5QlbCw |
 | 版本信息 | App 内「检查更新」读的就是这个文件 | [version.json](version.json) |
 | 上一版 APK | v2.6.6（强制再签） | https://aka.doubaocdn.com/s/XG12vGVR94 |
 

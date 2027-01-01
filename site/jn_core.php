@@ -1983,7 +1983,7 @@ function jn_http_raw($url, $noVerify = false)
 }
 
 /* 直接落盘的下载（包大，别整个读进内存） */
-function jn_http_download($url, $file, $noVerify = false)
+function jn_http_download($url, $file, $noVerify = false, $cb = null)
 {
     $fp = @fopen($file, 'wb');
     if (!$fp) return array('err' => '写不了文件');
@@ -2001,6 +2001,13 @@ function jn_http_download($url, $file, $noVerify = false)
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
         curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
     }
+    if (is_callable($cb)) {
+        curl_setopt($ch, CURLOPT_NOPROGRESS, 0);
+        curl_setopt($ch, CURLOPT_PROGRESSFUNCTION, function ($ch, $total, $now, $tx, $tn) use ($cb) {
+            call_user_func($cb, (float)$total, (float)$now);
+            return 0;
+        });
+    }
     curl_exec($ch);
     $err = curl_error($ch);
     $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -2011,7 +2018,7 @@ function jn_http_download($url, $file, $noVerify = false)
     $size = @filesize($file);
     if ($size === false || $size < $down) $size = (int)$down;
     if ($size < 1024 || $code >= 400) {
-        if (!$noVerify) return jn_http_download($url, $file, true);
+        if (!$noVerify) return jn_http_download($url, $file, true, $cb);
         @unlink($file);
         return array('err' => $err !== '' ? $err : 'HTTP ' . $code);
     }
@@ -2459,8 +2466,11 @@ function jn_rmtree($dir)
 }
 
 /* 热更新：下载网页部署包 → 解压到 www_new → 原 www 备份 → www_new 顶上去 */
-function jn_hot_update($assetUrl)
+function jn_hot_update($assetUrl, $cb = null)
 {
+    $say = function ($stage, $pct, $text, $extra = array()) use ($cb) {
+        if (is_callable($cb)) call_user_func($cb, $stage, $pct, $text, $extra);
+    };
     $www = jn_www_root();
     if ($www === '') return array('ok' => 0, 'msg' => '当前是网页部署环境，直接覆盖源码即可，不用热更新');
     $tmp = jn_data_dir() . '/upd';
@@ -2469,15 +2479,22 @@ function jn_hot_update($assetUrl)
 
     $urls = is_array($assetUrl) ? $assetUrl : array($assetUrl);
     $got = false; $lastErr = '没有可用地址';
+    $n = count($urls); $i = 0;
     foreach ($urls as $u) {
+        $i++;
         if (!$u) continue;
         @unlink($zip);
-        $d = jn_http_download($u, $zip);
+        $say('download', 0, '正在连第 ' . $i . '/' . $n . ' 个源…', array('src' => $u));
+        $d = jn_http_download($u, $zip, false, function ($total, $now) use ($say, $i, $n, $u) {
+            $pct = $total > 0 ? min(100, $now / $total * 100) : null;
+            $say('download', $pct, '下载中 · 源 ' . $i . '/' . $n, array('got' => $now, 'total' => $total, 'src' => $u));
+        });
         if (!empty($d['ok'])) { $got = true; break; }
         $lastErr = $d['err'];
     }
     if (!$got) return array('ok' => 0, 'msg' => '下载失败：' . $lastErr);
 
+    $say('unzip', null, '下载完了，正在解压…', array('bytes' => @filesize($zip)));
     $new = dirname($www) . '/www_new';
     jn_rmtree($new);
     if (!jn_unzip($zip, $new)) { jn_rmtree($new); @unlink($zip); return array('ok' => 0, 'msg' => '解压失败（包格式不对）'); }
@@ -2492,13 +2509,16 @@ function jn_hot_update($assetUrl)
         return array('ok' => 0, 'msg' => '包里没有站点文件，已放弃');
     }
 
+    $say('swap', null, '正在替换网页文件…');
     $bak = dirname($www) . '/www_old_' . date('His');
     if (!@rename($www, $bak)) { jn_rmtree($new); @unlink($zip); return array('ok' => 0, 'msg' => '旧目录改不了名，可能被占用'); }
     if (!@rename($new, $www)) {
         @rename($bak, $www);   /* 顶不上去就还原 */
         return array('ok' => 0, 'msg' => '新目录顶不上，已还原旧版本');
     }
+    $say('cleanup', null, '清理旧文件…');
     jn_rmtree($bak);
     @unlink($zip);
+    $say('done', 100, '已更新到最新网页部分');
     return array('ok' => 1, 'msg' => '已更新到最新网页部分，重新打开 App 生效');
 }

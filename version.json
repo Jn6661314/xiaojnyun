@@ -1,24 +1,24 @@
 {
   "ver": "2.7.3",
   "tag": "v2.7.3",
-  "name": "v2.7.3 · 检查更新改按 tag 取版本（修「总是提示旧版」）",
+  "name": "v2.7.3 · 检查更新改按 tag 取版本 + 热更新进度条",
   "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.7.3",
-  "body": "## v2.7.3（2027-01-01）\n\n**修复**\n- 检查更新总是报旧版本：原来读 main 分支的 version.json，被 CDN 卡在 v2.7.0（加 ?t= 也刷不掉）。现在先取最新 tag，再按 tag 路径取 version.json——tag 路径不可变，绕开缓存。取 tag 失败才退回 main，最后退回 API。\n- 取 tag 又踩了个坑：GitHub 的 `releases/latest` 是 302，多节点缓存会当场来回跳（实测同一秒里 v2.7.3 / v2.7.2 交替），所以改成读 `releases.atom`（按发布时间倒序、带全部 tag），取版本号最大的那个；atom 拿不到才去啃 302（啃三次取大的）。\n- 顺手修掉取 tag 的两个坑：一是请求带了站点自带的 cert.pem 会报 self-signed certificate，现在先用系统证书、失败再不验；二是匹配 tag 的正则用了 # 当分隔符、字符类里又写了 #，PCRE 直接报 Unknown modifier —— 换成 ~ 分隔符。\n- 镜像链拼接修正：jsDelivr 那条原来拼成 `gh/<user>@<repo>/<ref>/...`，现在正确拼成 `gh/<user>/<repo>@<ref>/<path>`。\n\n**实测**\n- `update.php?json=1` 现在返回 `cur 2.7.3 / tag v2.7.3 / has_new 0`，两个资产大小都对得上。\n- 镜像候选链按「CDN 直链 → gh-proxy → ghproxy → ghfast → jsDelivr → 原址」生成，去重后共 5 条，jsDelivr 链接已正确。\n\n**提示**\n- v2.7.2 那个包里的检查更新还是旧逻辑（永远说自己是 2.7.0），装过 2.7.2 的话直接覆盖装这一版就行。\n",
+  "body": "## v2.7.3（2027-01-01）\n\n**修复**\n- 检查更新总是报旧版本：原来读 main 分支的 version.json，被 CDN 卡在 v2.7.0（加 ?t= 也刷不掉）。现在先取最新 tag，再按 tag 路径取 version.json——tag 路径不可变，绕开缓存。取 tag 失败才退回 main，最后退回 API。\n- 取 tag 又踩了个坑：GitHub 的 `releases/latest` 是 302，多节点缓存会当场来回跳（实测同一秒里 v2.7.3 / v2.7.2 交替），所以改成读 `releases.atom`（按发布时间倒序、带全部 tag），取版本号最大的那个；atom 拿不到才去啃 302（啃三次取大的）。\n- 顺手修掉取 tag 的两个坑：一是请求带了站点自带的 cert.pem 会报 self-signed certificate，现在先用系统证书、失败再不验；二是匹配 tag 的正则用了 # 当分隔符、字符类里又写了 #，PCRE 直接报 Unknown modifier —— 换成 ~ 分隔符。\n- 镜像链拼接修正：jsDelivr 那条原来拼成 `gh/<user>@<repo>/<ref>/...`，现在正确拼成 `gh/<user>/<repo>@<ref>/<path>`。\n\n**修复**\n- 热更新有了进度条：原来点「一键热更新」只有一个「正在下载…」的文字，包 12MB 卡着没反馈。现在边下边吐进度（NDJSON 流式），页面显示下载百分比、已下/总大小、速度、预计剩余秒数，解压/替换/清理各阶段也有文案；万一某些环境把输出冲成一整块，前端还会每秒读一次 `?hotprog=1` 兜底同步。\n\n**实测**\n- `update.php?json=1` 现在返回 `cur 2.7.3 / tag v2.7.3 / has_new 0`，两个资产大小都对得上。\n- 镜像候选链按「CDN 直链 → gh-proxy → ghproxy → ghfast → jsDelivr → 原址」生成，去重后共 5 条，jsDelivr 链接已正确。\n\n**提示**\n- v2.7.2 那个包里的检查更新还是旧逻辑（永远说自己是 2.7.0），装过 2.7.2 的话直接覆盖装这一版就行。\n",
   "assets": [
     {
       "name": "xiaojn_v2.7.3.apk",
       "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.3/xiaojn_v2.7.3.apk",
-      "size": 42896761
+      "size": 42900857
     },
     {
       "name": "xiaojn_v2.7.3_web.zip",
       "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.3/xiaojn_v2.7.3_web.zip",
-      "size": 12880465
+      "size": 12882754
     }
   ],
   "cdndl": {
-    "apk": "https://aka.doubaocdn.com/s/BVfB7NlZLq",
-    "www": "https://aka.doubaocdn.com/s/491V4UcO5X"
+    "apk": "https://aka.doubaocdn.com/s/GDGFw71kXo",
+    "www": "https://aka.doubaocdn.com/s/rtrO5QlbCw"
   },
   "ts": 1798779445
 }
