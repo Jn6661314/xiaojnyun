@@ -268,6 +268,7 @@ $inShell = jn_www_root() !== '';
 
     var done = false;
     var lastTs = 0;
+    var t0s = Date.now() / 1000;   /* 上一轮留下的进度文件里 ts 更早，靠这个滤掉，别一进来就当成已更新 */
     /* 轮询兜底：有些 SAPI 会把流冲成一整块，进度就靠这个文件同步 */
     var timer = setInterval(function () {
       if (done) return;
@@ -275,6 +276,7 @@ $inShell = jn_www_root() !== '';
         .then(function (r) { return r.json(); })
         .then(function (j) {
           if (!j || done) return;
+          if (j.ts && j.ts < t0s - 3) return;
           if (j.ts && j.ts <= lastTs) return;
           if (j.ts) lastTs = j.ts;
           if (j.ok !== undefined && (j.ok === 1 || j.ok === 0) && j.stage && j.stage !== 'download' && j.stage !== 'unzip' && j.stage !== 'swap' && j.stage !== 'cleanup' && j.stage !== 'check' && j.stage !== 'idle') {
@@ -307,6 +309,7 @@ $inShell = jn_www_root() !== '';
       var j;
       try { j = JSON.parse(line); } catch (e) { return; }
       if (!j || !j.stage) return;
+      if (j.ts && j.ts < t0s - 3) return;
       if (j.ts) lastTs = j.ts;
       if (j.ok === 1 || j.ok === 0 || j.stage === 'error') {
         if (done) return;

@@ -25,8 +25,8 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.7.3，审核帖查看 / 镜像加速更新 / 签到节奏 | https://aka.doubaocdn.com/s/GDGFw71kXo |
-| 网页部署包 | 整站源码 zip（12.9MB，含资源；也是热更新用的包） | https://aka.doubaocdn.com/s/rtrO5QlbCw |
+| Android APK | v2.7.3，审核帖查看 / 镜像加速更新 / 签到节奏 | https://aka.doubaocdn.com/s/4ULuLUEZmb |
+| 网页部署包 | 整站源码 zip（12.9MB，含资源；也是热更新用的包） | https://aka.doubaocdn.com/s/SufaYOm47U |
 | 版本信息 | App 内「检查更新」读的就是这个文件 | [version.json](version.json) |
 | 上一版 APK | v2.6.6（强制再签） | https://aka.doubaocdn.com/s/XG12vGVR94 |
 
