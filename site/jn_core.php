@@ -45,7 +45,7 @@ function jn_dev_id()
 /* ---------------- 站点访问口令（可选：data/gate.php 里写 $JN_GATE='口令';） ---------------- */
 function jn_gate_pass()
 {
-    $f = __DIR__ . '/data/gate.php';
+    $f = jn_data_dir() . '/gate.php';
     if (!is_readable($f)) return '';
     $raw = (string) @file_get_contents($f);
     if (preg_match('/\$JN_GATE\s*=\s*[\'"]([^\'"]+)[\'"]/', $raw, $m)) return $m[1];
@@ -411,9 +411,30 @@ function jn_uuid()
    服务端就把刚发的验证码判成“已失效”——所以这里落盘成固定值。 */
 function jn_device_file()
 {
-    $d = __DIR__ . '/data';
+    $d = jn_data_dir();
     if (!is_dir($d)) @mkdir($d, 0775, true);
     return $d . '/device.txt';
+}
+
+/**
+ * 站点私有数据目录（登录态、账号池、签到缓存、固定设备码…）
+ * 安卓壳每次升级都会把 www 整个删掉重解压，数据放在 www/data 里就会跟着没。
+ * 只要发现自己跑在壳里（上级目录有 php/bin/php），就自动改存到 www 外面的 ../jn_data，
+ * 这样覆盖安装只重解压 www，账号和登录态都还在。网页部署保持原来的 ./data。
+ */
+function jn_data_dir()
+{
+    static $d = null;
+    if ($d !== null) return $d;
+    $d = __DIR__ . '/data';
+    $up = @dirname(__DIR__);
+    if ($up && $up !== '' && $up !== '/' && is_dir($up . '/php/bin')) {
+        $outer = $up . '/jn_data';
+        if (!is_dir($outer)) @mkdir($outer, 0700, true);
+        if (is_dir($outer) && is_writable($outer)) $d = $outer;
+    }
+    if (!is_dir($d)) @mkdir($d, 0700, true);
+    return $d;
 }
 
 function jn_device()
@@ -755,7 +776,7 @@ function jn_login($account, $password)
 /* 短信链路调试日志（不含令牌），排查“验证码失效”时看前后两次的 device/返回 */
 function jn_sms_log(array $one)
 {
-    $d = __DIR__ . '/data';
+    $d = jn_data_dir();
     if (!is_dir($d)) @mkdir($d, 0775, true);
     $f = $d . '/sms.log.json';
     $all = is_readable($f) ? json_decode((string)@file_get_contents($f), true) : array();
@@ -867,7 +888,7 @@ function jn_login_vcode($account, $code)
 /* ---------------- 登录态自动续期（检测到未登录 → 用账号池里的当前账号自动重登） ---------------- */
 function jn_relogin_file()
 {
-    $d = __DIR__ . '/data';
+    $d = jn_data_dir();
     if (!is_dir($d)) @mkdir($d, 0775, true);
     return $d . '/relogin.json';
 }
@@ -1144,7 +1165,7 @@ function jn_bar_html()
 
 function jn_acc_file()
 {
-    $dir = __DIR__ . '/data';
+    $dir = jn_data_dir();
     if (!is_dir($dir)) @mkdir($dir, 0775, true);
     $tag = substr(hash_hmac('sha256', jn_dev_id(), JN_SALT), 0, 16);
     $f = $dir . '/acc_' . $tag . '.php';
@@ -1515,7 +1536,7 @@ function jn_inject_ui($html)
 
 function jn_content_dir()
 {
-    $d = __DIR__ . '/data';
+    $d = jn_data_dir();
     if (!is_dir($d)) @mkdir($d, 0755, true);
     return $d;
 }

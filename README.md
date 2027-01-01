@@ -6,7 +6,7 @@
 
 ## 版本
 
-- 站点 / App：**v2.6.6**（2027-01-01）
+- 站点 / App：**v2.6.7**（2027-01-01）
 - 底座：小Jn云端版（171 个 PHP 页，一页未删）+ 葫芦侠3楼网页版二版前端；站点共 197 个 PHP 页
 - App 包名 `com.jn.hlxtool`，minSdk 21 / targetSdk 28，内置 PHP 8 服务，端口 8080
 - 页面实测：197 个 PHP 页在 MuMu 模拟器（Android 15 / x86_64）里带登录态逐页真实请求，**0 报错、0 空白、0 致命错误**
@@ -16,9 +16,16 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.6.6，签到支持「强制再签一次」 | https://aka.doubaocdn.com/s/XG12vGVR94 |
-| 网页部署包 | 整站源码 zip（12.9MB，含资源） | https://aka.doubaocdn.com/s/AK85CgyRRN |
-| 上一版 APK | v2.6.5（签到纯 JSON + 单次签 + 自检） | https://aka.doubaocdn.com/s/kP02VFaUUN |
+| Android APK | v2.6.7，逐板块签到 + 覆盖安装保登录态 + 算法探测 | PENDING |
+| 网页部署包 | 整站源码 zip（12.9MB，含资源） | PENDING |
+| 上一版 APK | v2.6.6（强制再签） | https://aka.doubaocdn.com/s/XG12vGVR94 |
+
+## v2.6.7 更新（逐板块签到 / 覆盖安装不丢账号 / 算法探测）
+
+- **逐板块签到回来了**：每个板块单独发一次 `resign=1` 的请求，结果按板块逐条记（成功 / 今日已签过 / 失败原因），不再「签一个就收尾」也不在第一次失败后停住
+- **覆盖安装不再丢登录态和账号池**：根因是壳每次升级都 `deleteTree(www)` 再解压，账号和登录态原本存在 `www/data` 里，一起被删。现在 Java 侧解压前先把 `www/data` 整体 `renameTo(files/jn_data)`（在 www 外面），PHP 侧 `jn_data_dir()` 在壳里自动改用 `../jn_data`，网页部署仍是 `./data`
+- **新增 `signalg.php`（签到算法探测）**：把 8 种可能的签名串各真发一次给官方（cat_id+time 毫秒/秒、带 `_key`、带 `device_code`、带 `user_id`、带公共参数、POST、4.5.0 路径），逐条打印官方返回，用来定位服务端到底还认哪一种
+- 官方 APK 复查：`down.huluxia.net/hlx/huluxia.apk` 仍是 54,947,080 B 的同一版，`/user/signin/ANDROID/4.2.6`、`o.a(Map)` 排序拼 `key+value` → `HlxRequestSign.b()` 都没变；wap.huluxia.com 那套 Nuxt H5 里没有任何签到接口
 
 ## v2.6.6 更新（签到可强制再签）
 
