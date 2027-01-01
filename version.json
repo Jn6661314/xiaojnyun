@@ -1,0 +1,24 @@
+{
+  "ver": "2.7.0",
+  "tag": "v2.7.0",
+  "name": "v2.7.0 · 多账号一键签 + 检查更新 + 免安装热更新",
+  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.7.0",
+  "body": "## v2.7.0（2027-01-01）\n\n**新增**\n- 多账号一键签：账号池逐个账号重新登录拿新令牌，再把 32 个板块逐个签一遍，可停止，底部实时汇总成功板块 / 失败 / 经验。\n- 检查更新：面板「版本与更新」卡 + 独立页面，显示当前版本、最新版本、更新说明、包大小；数据来自本文件，6 小时缓存，拉不到用旧缓存。\n- 免安装热更新：点一下下载网页包、解压、替换 App 内 www，账号和登录态在 www 外面（jn_data），不会丢；替换失败自动还原。\n\n**修复**\n- 社区页重做：原来那几个工具条目没绑动作、点「活动」还会自动弹去别的页面，现在全部改成能打开的入口，数据是真的。\n- 首页不再 0.3 秒闪一下自动跳面板；社区页点「空间」不再甩到老详情页。\n- 「葫芦侠(APP内)打开」按钮全删。\n- 一批老页面不再因为 4.1.8 探活接口报错就 302 去 login.php，改用登录态直接判断，实测 12 个原本 302 的页面全部恢复。\n- 登录补写 phone / key 老 cookie。\n- 发帖成功后直接给「一键打开刚发的帖子」并自动跳转；水帖面板一键发布改为跳 App 内帖子页。\n",
+  "assets": [
+    {
+      "name": "xiaojn_v2.7.0.apk",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.0/xiaojn_v2.7.0.apk",
+      "size": 42884270
+    },
+    {
+      "name": "xiaojn_v2.7.0_web.zip",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.0/xiaojn_v2.7.0_web.zip",
+      "size": 12866202
+    }
+  ],
+  "cdndl": {
+    "apk": "https://aka.doubaocdn.com/s/hETXOUzehl",
+    "www": "https://aka.doubaocdn.com/s/65IXrte4xr"
+  },
+  "ts": 1767240000
+}

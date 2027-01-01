@@ -3,11 +3,7 @@
 <?php
 error_reporting(0);
 
-if($_COOKIE["s"]!=null){
-echo'<meta http-equiv="refresh" content="0.3;url=/"> ';
-Header("Location: /tool.php");
-ob_end_flush();
-}
+/* 以前这里会自动跳去 tool.php，留一瞬的闪烁，现在不跳了：首页就停在首页，面板从“立即开始”进 */
 setrawcookie("s","huajimc",time()+3600 * 24 * 365);
 ?>
 <link rel="stylesheet" href="css/index.css" />

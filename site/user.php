@@ -70,7 +70,6 @@ $data_q .= <<<EOF
 </div>
 <div class="mdui-divider"></div>
 <section class="mdui-row-xs-2 mdui-row-gapless" style="margin-right: 0px;margin-left: 0px;">
-<div class="mdui-col"><a href="javascript:;" onclick="uid($userID)" class="mdui-btn mdui-btn-block mdui-color-grey-100 mdui-ripple" style="border-radius: 0px;">葫芦侠(APP内)打开用户</a></div>
 <div class="mdui-col"><a href="javascript:mdui.alert('暂无，功能遥遥无期');" class="mdui-btn mdui-btn-block mdui-color-grey-100 mdui-ripple" style="border-radius: 0px;">待定（遥遥无期）</a></div>
 </section>
 <div class="mdui-card-primary">

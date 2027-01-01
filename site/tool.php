@@ -21,8 +21,12 @@ if (jn_logged()) {
 }
 $cats = jn_cats_all();
 $accs = jn_acc_all();
+/* 只是面板上的小红点：读缓存，不在这页发网络请求 */
+$updCache = jn_update_cache();
+$updBadge = jn_update_has_new($updCache) ? ' · 有新版本 ' . htmlspecialchars($updCache['tag'], ENT_QUOTES, 'UTF-8') : '';
 $tiles = array(
     array('signin.php',   'signin',    '一键签到', '全部板块逐个签'),
+    array('multisign.php', 'signin',   '多账号签到', count($accs) . ' 个账号逐个签'),
     array('accounts.php', 'account',   '账号管理', count($accs) . ' 个已存账号'),
     array('community.php','community', '社区',     '板块 · 热帖'),
     array('idquery.php',  'search',    'ID 查询',  '链接转 ID'),
@@ -74,6 +78,7 @@ $tiles = array(
       <div class="jn-row" style="margin-top:13px;position:relative;z-index:1">
         <a class="jn-btn sm" href="./signin.php"><?php echo jn_icon('signin', 15); ?>一键签到</a>
         <a class="jn-btn sm ghost" href="./user.php?uid=<?php echo $uid; ?>">我的主页</a>
+        <a class="jn-btn sm" href="./multisign.php"><?php echo jn_icon('signin', 15); ?>多账号签到</a>
         <a class="jn-btn sm ghost" href="./accounts.php">切换账号</a>
         <a class="jn-btn sm ghost" href="./login.php?logout=1" onclick="return confirm('确定退出当前账号？退出后需要重新登录。')">退出</a>
       </div>
@@ -105,6 +110,15 @@ $tiles = array(
   </div>
 
   <div class="jn-card">
+    <div class="jn-card-t"><?php echo jn_icon('spark', 17); ?>版本与更新<span class="jn-tag">v<?php echo JN_APP_VER; ?><?php echo $updBadge; ?></span></div>
+    <div class="jn-note">网页部分支持免安装热更新：下完直接换文件，账号和登录态在 www 外面，不会被清。</div>
+    <div class="jn-row" style="margin-top:12px">
+      <a class="jn-btn sm" href="./update.php?check=1">检查更新</a>
+      <a class="jn-btn sm ghost" href="./multisign.php">多账号一键签</a>
+    </div>
+  </div>
+
+  <div class="jn-card">
     <div class="jn-card-t"><?php echo jn_icon('shield', 17); ?>云端版旧工具<span class="jn-tag">原样保留</span></div>
     <div class="jn-note">云端版 171 个页面全部保留，已逐页探活：能跑的直接进，跑不通的会给出原因说明，不会再静默跳走。</div>
     <div class="jn-row" style="margin-top:12px">
@@ -114,7 +128,7 @@ $tiles = array(
     </div>
   </div>
 
-  <div style="text-align:center;margin-top:18px" class="jn-note">小Jn 融合版 v2.6.9 · 本地运行 · 账号信息只存在本机</div>
+  <div style="text-align:center;margin-top:18px" class="jn-note">小Jn 融合版 v<?php echo JN_APP_VER; ?> · 本地运行 · 账号信息只存在本机</div>
 </div>
 </body>
 </html>

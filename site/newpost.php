@@ -11,6 +11,7 @@ foreach ($cats as $cid => $cname) { if (trim((string)$cname) === '泳池') { $de
 if ($defCat <= 0) $defCat = 2;
 $result = null;
 $ok     = false;
+$newPid = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['act']) && $_POST['act'] === 'post') {
     $title  = trim((string)(isset($_POST['title']) ? $_POST['title'] : ''));
@@ -23,6 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['act']) && $_POST['act
     } else {
         $result = jn_post_create($title, $detail, $images, $catId, $tagId);
         $ok = isset($result['status']) && $result['status'] == 1;
+        if ($ok) $newPid = trim((string)(isset($result['_post_id']) ? $result['_post_id'] : ''));
     }
 }
 ?>
@@ -57,8 +59,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['act']) && $_POST['act
   </div>
 
   <?php if ($result !== null): ?>
-    <?php echo jn_alert($ok ? '发帖成功' : ('发帖失败：' . (isset($result['msg']) ? $result['msg'] : '未知') . (isset($result['code']) ? '（code ' . $result['code'] . '）' : '')), $ok ? 'ok' : 'err'); ?>
+    <?php echo jn_alert($ok ? ('发帖成功 · 帖子 ID ' . ($newPid !== '' ? $newPid : '接口没返回')) : ('发帖失败：' . (isset($result['msg']) ? $result['msg'] : '未知') . (isset($result['code']) ? '（code ' . $result['code'] . '）' : '')), $ok ? 'ok' : 'err'); ?>
+    <?php if ($ok && $newPid !== ''): ?>
+      <div class="jn-card">
+        <a class="jn-btn block" id="goPost" href="./post.php?post_id=<?php echo htmlspecialchars($newPid, ENT_QUOTES, 'UTF-8'); ?>">一键打开刚发的帖子</a>
+        <div class="jn-note" style="margin-top:8px">一秒后自动跳过去，没跳就点上面的按钮</div>
+      </div>
+    <?php elseif ($ok): ?>
+      <div class="jn-card"><div class="jn-note">帖子已经发出去了，但这个版本的接口没回帖子 ID。去<a href="./mpost.php">我的帖子</a>里看，第一条就是。</div></div>
+    <?php endif; ?>
     <div class="jn-card"><div class="np-res"><?php echo htmlspecialchars(json_encode($result, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), ENT_QUOTES, 'UTF-8'); ?></div></div>
+    <?php if ($ok && $newPid !== ''): ?>
+      <script>setTimeout(function(){ location.replace('./post.php?post_id=<?php echo urlencode($newPid); ?>'); }, 900);</script>
+    <?php endif; ?>
   <?php endif; ?>
 
   <form method="post" class="jn-card">
