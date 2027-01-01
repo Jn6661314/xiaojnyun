@@ -1,24 +1,24 @@
 {
-  "ver": "2.7.5",
-  "tag": "v2.7.5",
-  "name": "v2.7.5 · 面板加「界面出处」说明（滑稽MC）",
-  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.7.5",
-  "body": "## v2.7.5（2027-01-01）\n\n**改动**\n- 面板底部新增「界面出处」卡片，写清楚界面（配色、图标、卡片结构、排版）沿用 **滑稽MC** 的「小Jn云端版」，是它的融合版延续，`index.php` 版权行、`fz.php` 开发者页的署名都还是滑稽MC。\n- 同一处也写明：与《击钹大作战》原作者 **奇妙な美術館** 没有任何关系，没照抄那边的界面，也没用那边的素材。\n- 面板页脚那行改成「界面设计：滑稽MC」。\n- README 顶部加了「界面出处」一节，内容同上。\n\n**同时带的（上一版内容）**\n- 开屏页只在首次打开时出现，之后启动直接进面板；`/index.php?again=1` 可回看。\n- 热更新进度条 + 检查更新改按 tag 取版本。\n\n**实测**\n- `tool.php` 渲染后页面上出现「界面出处」「滑稽MC」×2、「奇妙な美術館」×1，位置在页脚上方。\n",
+  "ver": "2.7.6",
+  "tag": "v2.7.6",
+  "name": "v2.7.6 · 修热更新点了没反应 / APK 下不了",
+  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.7.6",
+  "body": "## v2.7.6（2027-01-01）\n\n**两个真原因都找到了**\n\n1. 热更新点了没反应：页面里用的是 `if (!confirm(...)) return;`，而手机壳（HlxChromeClient）没实现 `onJsConfirm`，WebView 里 `confirm()` 恒为 false；页面垫片又把 `window.confirm` 换成了自己的弹窗、同样恒返回 false。于是点一下等于立刻自己取消了，看起来就是没反应。\n   → 垫片新增 `window.jnAsk(msg, onOk, okText)`（确认后回调，不看返回值），热更新改用它：弹「下载最新网页包并替换当前网页文件？」，点「开始更新」才真的开始。\n2. APK 下不了：壳里只挂了 `WebViewClient` + `HlxChromeClient`，没设 `DownloadListener`，点 .apk 链接 WebView 既不下载也不报错。\n   → 壳里新增 `HlxDownloadListener`（`onDownloadStart` 走系统 `DownloadManager` 存到「下载」目录，带通知；失败退系统浏览器打开），并在 `MainActivity` 里 `setDownloadListener` 挂上。\n   → 「下载新 APK」按钮改成直接用 CDN 直链（`jn_apk_link()`：CDN 优先，没有才退回 Release 资产地址），国内下得动。\n\n**实测**\n- 页面脚本逐个 `node --check` 通过；`update.php` 渲染出的按钮指向 `aka.doubaocdn.com` 的 APK 直链。\n- dex 已重新汇编，含 `HlxDownloadListener`、`MainActivity` 里 `setDownloadListener` 调用（baksmali 反查确认）。\n\n**注意**\n- 这一版动了 APK 里的壳（不只是网页），必须装新 APK 才能生效；装完再点热更新就有反应了。\n",
   "assets": [
     {
-      "name": "xiaojn_v2.7.5.apk",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.5/xiaojn_v2.7.5.apk",
+      "name": "xiaojn_v2.7.6.apk",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.6/xiaojn_v2.7.6.apk",
       "size": 42900857
     },
     {
-      "name": "xiaojn_v2.7.5_web.zip",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.5/xiaojn_v2.7.5_web.zip",
-      "size": 12883543
+      "name": "xiaojn_v2.7.6_web.zip",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.6/xiaojn_v2.7.6_web.zip",
+      "size": 12883910
     }
   ],
   "cdndl": {
-    "apk": "https://aka.doubaocdn.com/s/Mh1BPCOJp5",
-    "www": "https://aka.doubaocdn.com/s/dms9FcVojQ"
+    "apk": "https://aka.doubaocdn.com/s/EUttcVaOzJ",
+    "www": "https://aka.doubaocdn.com/s/KWh9kYbg9K"
   },
-  "ts": 1798787686
+  "ts": 1798788140
 }

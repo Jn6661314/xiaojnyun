@@ -14,7 +14,7 @@ define('JN_CORE', '1.0');
 error_reporting(E_ALL & ~E_NOTICE & ~E_DEPRECATED & ~E_WARNING);
 
 define('JN_HOST', 'https://floor.huluxia.com');
-define('JN_APP_VER', '2.7.5');
+define('JN_APP_VER', '2.7.6');
 define('JN_REPO', 'Jn6661314/xiaojnyun');
 define('JN_SALT', 'dc9ae0b1c8bae7ccf421cd1607bc3b14');
 define('JN_DEVICE', '[d]jn-0000-4a7c-9c1e-8f2b6d5a1c33');
@@ -1631,6 +1631,8 @@ function jn_confirm_js()
    return false;
  };
  window.confirm = function(msg){ build(msg, function(){ go(lastEl); }); return false; };
+ /* 对“点了以后要干活”的地方用这个：确认后才执行回调，别依赖 confirm() 的返回值（手机壳里它恒为 false） */
+ window.jnAsk = function(msg, onOk, okText){ build(msg, function(){ if (onOk) onOk(); }, okText); return false; };
  window.alert = function(msg){ build(msg, null); };
 })();
 </script>

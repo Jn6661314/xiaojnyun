@@ -4,6 +4,12 @@
 
 > 仅用于个人账号的浏览与自动化，不含广告、诱导关注、拉新或任何盈利手段。请遵守平台规则，风险自负。
 
+## v2.7.6 · 修热更新点击无反应 / APK 下不了
+
+- 热更新点了没反应：`confirm()` 在 WebView 里恒为 false（壳没实现 onJsConfirm，页面垫片也返回 false），`if (!confirm()) return` 等于点了就自己取消。新增 `window.jnAsk(msg, onOk, okText)` 回调式确认，热更新改用它。
+- APK 下不了：壳里补了 `HlxDownloadListener`，`onDownloadStart` 走系统下载管理器存到「下载」目录（失败退浏览器）；「下载新 APK」改直连 CDN。
+- 这版动了 APK 壳，得装新包；装完热更新才会弹确认框并出进度。
+
 ## v2.7.4 · 开屏只在第一次打开时显示
 
 - 开屏页「与谁同行 / 立即开始」以前每次启动都拦一道，现在只在第一次打开时出现，之后直接进面板。
@@ -27,7 +33,7 @@
 
 ## 版本
 
-- 站点 / App：**v2.7.5**（2027-01-01）· 界面出处署名（滑稽MC）+ 开屏仅首次 + 热更新进度条 + 审核帖查看
+- 站点 / App：**v2.7.6**（2027-01-01）· 修热更新点了没反应 + APK 下载监听 + 界面出处署名 + 开屏仅首次
 - 底座：小Jn云端版（171 个 PHP 页，一页未删）+ 葫芦侠3楼网页版二版前端；站点共 197 个 PHP 页
 - App 包名 `com.jn.hlxtool`，minSdk 21 / targetSdk 28，内置 PHP 8 服务，端口 8080
 - 页面实测：197 个 PHP 页在 MuMu 模拟器（Android 15 / x86_64）里带登录态逐页真实请求，**0 报错、0 空白、0 致命错误**
@@ -37,8 +43,8 @@
 
 | 成品 | 说明 | 地址 |
 | --- | --- | --- |
-| Android APK | v2.7.5，界面出处署名 / 开屏仅首次 / 热更新进度条 | https://aka.doubaocdn.com/s/Mh1BPCOJp5 |
-| 网页部署包 | 整站源码 zip（12.9MB，含资源；也是热更新用的包） | https://aka.doubaocdn.com/s/dms9FcVojQ |
+| Android APK | v2.7.6，热更新修复 / APK 下载 / 界面出处署名 | https://aka.doubaocdn.com/s/EUttcVaOzJ |
+| 网页部署包 | 整站源码 zip（12.9MB，含资源；也是热更新用的包） | https://aka.doubaocdn.com/s/KWh9kYbg9K |
 | 版本信息 | App 内「检查更新」读的就是这个文件 | [version.json](version.json) |
 | 上一版 APK | v2.6.6（强制再签） | https://aka.doubaocdn.com/s/XG12vGVR94 |
 

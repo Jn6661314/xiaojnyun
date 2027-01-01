@@ -80,6 +80,16 @@ if ($hot) {
     exit;
 }
 
+/* 下载用的 APK 直链：优先走 CDN（国内快），没有再退回 Release 资产地址 */
+function jn_apk_link($u)
+{
+    if (!empty($u['cdndl']['apk'])) return (string)$u['cdndl']['apk'];
+    foreach ((array)(isset($u['assets']) ? $u['assets'] : array()) as $a) {
+        if (preg_match('/\.apk$/i', isset($a['name']) ? $a['name'] : '')) return (string)$a['url'];
+    }
+    return '';
+}
+
 $u = jn_update_check($force);
 $hasNew = jn_update_has_new($u);
 
@@ -146,7 +156,7 @@ $inShell = jn_www_root() !== '';
     <div class="jn-row" style="margin-top:12px">
       <a class="jn-btn sm" href="./update.php?check=1">重新检查</a>
       <button class="jn-btn sm ghost" id="probe" type="button">镜像测速</button>
-      <?php if ($apk): ?><a class="jn-btn sm ghost" href="<?php echo htmlspecialchars($apk['url'], ENT_QUOTES, 'UTF-8'); ?>">下载新 APK</a><?php endif; ?>
+      <?php if ($apk): ?><a class="jn-btn sm ghost" href="<?php echo htmlspecialchars(jn_apk_link($u), ENT_QUOTES, 'UTF-8'); ?>" id="dlapk">下载新 APK</a><?php endif; ?>
     </div>
     <?php if ($zip && $inShell): ?>
       <button class="jn-btn sm" id="hot" type="button" style="margin-top:10px;width:100%">一键热更新网页部分（不用重装）</button>
@@ -259,7 +269,13 @@ $inShell = jn_www_root() !== '';
   }
 
   b.addEventListener('click', function () {
-    if (!confirm('下载最新网页包并替换当前网页文件？')) return;
+    /* 手机壳不实现 onJsConfirm，confirm() 永远返回 false；这里用页面内的 jnAsk 兜底 */
+    var go = function () { start(); };
+    if (window.jnAsk) { window.jnAsk('下载最新网页包并替换当前网页文件？', go, '开始更新'); return; }
+    start();
+  });
+
+  function start() {
     b.disabled = true;
     b.textContent = '正在热更新…';
     wrap.style.display = 'block';
@@ -317,7 +333,7 @@ $inShell = jn_www_root() !== '';
       }
       paint(j);
     }
-  });
+  }
 })();
 </script>
 </body>
