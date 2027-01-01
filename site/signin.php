@@ -43,8 +43,9 @@ if (isset($_GET['one'])) {
         if (!jn_logged()) throw new Exception('未登录，先去登录');
         $cid = (int) $_GET['one'];
         /* 葫芦侠签到是「每天一次」而不是每板块一次：官方已经签过就别再打接口了 */
-        $st = jn_sign_official(jn_uid(), !empty($_GET['force']));
-        if (!empty($st['signed'])) {
+        $resign = !empty($_GET['resign']);   /* 页面显示已签，但仍要强制向官方再发一次 */
+        $st = jn_sign_official(jn_uid(), !empty($_GET['force']) || $resign);
+        if (!empty($st['signed']) && !$resign) {
             $out = array('ok' => true, 'already' => true, 'msg' => '今天已经签过了', 'cid' => $cid,
                 'signed_today' => true, 'days' => (int) $st['days']);
         } else {
@@ -56,6 +57,10 @@ if (isset($_GET['one'])) {
                 /* 网页版没有官方原生签名库，接口必定拒；整轮直接收掉 */
                 $out = array('ok' => false, 'need_app' => true, 'msg' => '官方签到接口现在要求 App 原生签名，网页版签不了',
                     'cid' => $cid, 'signed_today' => jn_signed_today(jn_uid()), 'days' => 0);
+            } elseif ($resign && $already) {
+                /* 强制再签时，官方明确说已签过：这是官方拒绝，不是我们签上了 */
+                $out = array('ok' => false, 'already' => 1, 'msg' => '官方：今天已经签过了，不能重复签',
+                    'cid' => $cid, 'signed_today' => true, 'days' => (int) (isset($st['days']) ? $st['days'] : 0));
             } elseif ($ok) {
                 jn_sign_mark(jn_uid(), $cid);   /* 接口不返回状态时，主页靠这条记录判断今日已签 */
                 $st2 = jn_sign_official(jn_uid(), true);   /* 签完立刻回问官方，把“今日已签”写实 */
@@ -124,6 +129,7 @@ if (jn_logged()) $signSt = jn_sign_official();
     <div class="jn-note" style="margin-top:8px">葫芦侠的签到是「每天一次」，已经签过就不会再签一次，也不会重复占次数。想再确认可以点下面的按钮问一次官方。</div>
     <div class="jn-row" style="margin-top:10px">
       <a class="jn-btn sm ghost" href="./signin.php?refresh=1"><?php echo jn_icon('signin', 15); ?>重新查一次</a>
+      <button class="jn-btn sm" onclick="forceSign()" title="不管页面显示的是否已签，直接向官方再发一次签到请求">强制再签一次</button>
       <a class="jn-btn sm ghost" href="./tool.php">返回面板</a>
     </div>
   </div>
@@ -226,6 +232,28 @@ function stopAll() {
   stopFlag = true;
   el('hint').textContent = '已停止：后面的板块不再签，已打卡的不受影响';
 }
+function forceSign() {
+  var cid = CATS.length ? CATS[0].id : 2;
+  if (el('sum')) { el('sum').textContent = '强制签到 · 进行中'; el('sum').style.color = '#9ec7ff'; }
+  if (el('hint')) el('hint').textContent = '正在向官方强制发送签到…';
+  fetch('./signin.php?one=' + cid + '&force=1&resign=1', { credentials: 'same-origin' })
+    .then(function (r) { return r.text(); })
+    .then(function (t) {
+      var j;
+      try { j = JSON.parse(t); } catch (e) { j = { ok: false, msg: '服务端返回异常：' + String(t).replace(/\s+/g, ' ').slice(0, 120) }; }
+      if (j.need_app) { addLog('强制签到', false, '这个环境没有官方签名库，签不了'); return; }
+      addLog('强制签到', !!j.ok, (j.ok ? '官方受理了' : '官方拒绝') + ' · ' + (j.msg || '没给原因') + (j.days ? '（连续 ' + j.days + ' 天）' : ''));
+      if (el('sum')) {
+        el('sum').textContent = j.ok ? '强制签到 · 成功' : '强制签到 · 官方拒绝';
+        el('sum').style.color = j.ok ? '#38c172' : '#e0a33a';
+      }
+      if (j.ok) setTimeout(function () { location.reload(); }, 1200);
+    })
+    .catch(function () {
+      addLog('强制签到', false, '连接失败，没拿到服务端返回');
+    });
+}
+
 function runAll() {
   if (running) return;
   if (SIGNED_TODAY) { el('hint').textContent = '今天已经签过了，不用再签一次'; return; }
