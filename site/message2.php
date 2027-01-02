@@ -131,7 +131,7 @@ function jn_m_text($d)
                   <a class="jn-btn sm ghost" href="./user.php?uid=<?php echo $uid; ?>"><?php echo jn_icon('account', 13); ?>TA的主页</a>
                 <?php endif; ?>
                 <?php if ($pid !== '' && $cid !== ''): ?>
-                  <a class="jn-btn sm ghost" href="./create/createComment.php?pid=<?php echo $pid; ?>&page=<?php echo $page; ?>&cid=<?php echo $cid; ?>">回复</a>
+                  <button class="jn-btn sm ghost" type="button" data-rpid="<?php echo $pid; ?>" data-rcid="<?php echo $cid; ?>" onclick="jnReplyBox(this)">回复</button>
                 <?php endif; ?>
               </div>
             </div>
@@ -146,5 +146,36 @@ function jn_m_text($d)
     <a class="jn-btn ghost sm" href="./tool.php"><?php echo jn_icon('home', 15); ?>返回面板</a>
   </div>
 </div>
+<script>
+function jnReplyBox(btn){
+  var li = btn.closest('li');
+  if (!li) return;
+  var old = li.querySelector('.jn-replybox');
+  if (old) { old.querySelector('textarea').focus(); return; }
+  var pid = btn.getAttribute('data-rpid'), cid = btn.getAttribute('data-rcid');
+  var box = document.createElement('div');
+  box.className = 'jn-replybox';
+  box.style.cssText = 'margin-top:9px;padding:9px;background:#12181f;border-radius:12px';
+  box.innerHTML = '<textarea rows="2" placeholder="回一句…" style="width:100%;box-sizing:border-box;background:#0f141a;border:1px solid #1e2833;border-radius:10px;color:#dbe6f2;padding:8px 10px;font-size:13.5px;line-height:1.6;outline:none"></textarea>'
+    + '<div style="display:flex;gap:8px;align-items:center;margin-top:7px"><button class="jn-btn sm" type="button">发送</button>'
+    + '<span class="jn-meta"></span></div>';
+  li.appendChild(box);
+  var ta = box.querySelector('textarea'), send = box.querySelector('button'), tip = box.querySelector('.jn-meta');
+  ta.focus();
+  send.onclick = function(){
+    var v = (ta.value || '').trim();
+    if (v.length < 2) { tip.textContent = '太短了'; return; }
+    send.disabled = true; tip.textContent = '发送中…';
+    fetch('./cmt.php?act=comment', {
+      method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:'post_id='+encodeURIComponent(pid)+'&comment_id='+encodeURIComponent(cid)+'&text='+encodeURIComponent(v)
+    }).then(function(r){return r.json();}).then(function(j){
+      if (j && j.ok) { tip.textContent = j.msg || '发出去了'; send.textContent='已回'; send.disabled=true;
+        setTimeout(function(){ box.remove(); btn.textContent='已回'; btn.disabled=true; }, 1200);
+      } else { send.disabled = false; tip.textContent = (j && j.msg) || '没发出去'; }
+    }).catch(function(){ send.disabled = false; tip.textContent = '网络断了'; });
+  };
+}
+</script>
 </body>
 </html>

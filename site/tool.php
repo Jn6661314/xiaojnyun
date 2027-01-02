@@ -43,6 +43,8 @@ $tiles = array(
     array('ai.php',       'robot',     'AI 写内容', '接自己的 AI'),
     array('beg.php',      'message',   '葫芦乞讨', '发帖讨 + 捞热帖'),
     array('hulu.php',     'gift',      '送葫芦',   '给帖子送葫芦'),
+    array('auto.php?tab=bump',  'clock',     '自动顶帖', '发一条再删'),
+    array('auto.php?tab=reply', 'message',   '自动回复', '回帖里的新评论'),
     array('oldtools.php', 'grid',      '旧工具目录', '云端版 68 项'),
     array('tool_old.php', 'sliders',   '旧控制面板', '原样保留'),
     array('src.php',      'code',      '源码',     '本仓库'),

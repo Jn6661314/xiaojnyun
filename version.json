@@ -1,24 +1,24 @@
 {
-  "ver": "2.9.2",
-  "tag": "v2.9.2",
-  "name": "v2.9.2 · 乞讨页热帖支持一键直接发",
-  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.9.2",
-  "body": "## v2.9.2（2027-01-02）\n\n**热帖列表里加了「直接发」，不用再进去粘贴**\n\n上一版评论签名解开之后，乞讨页那批热帖原本还留着「复制 → 开帖 → 自己粘贴 → 按发送」的老路，纯属没必要。这版补上：\n\n- 每条热帖右边多一个 **直接发**：点一下就在那条帖下面回一句，发完按钮变「已发」，不用离开这一页。\n- 列表上方有「发送用：…… 换一句」，用的是你在话术框里写的那批句子，随机挑一句，不满意可以换；「复制」也留着，想手动发还有个退路。\n- 官方对评论有节奏限制：连着发会被回「评论太快了!喝杯茶休息休息」（`code 104`）。遇到这个按钮会自己锁 25 秒并提示，别硬点。\n\n网页版也能用——评论这条是纯 md5 签名，不像发帖那样必须走 APK 里的原生桥。",
+  "ver": "3.0.0",
+  "tag": "v3.0.0",
+  "name": "v3.0.0 · 自动顶帖 + 自动回复 + 消息页就地回复",
+  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v3.0.0",
+  "body": "## v3.0.0（2027-01-02）\n\n**1. 自动顶帖（新）**\n\n选一个帖子 + 间隔 + 次数上限，点开始，它自己一轮一轮跑：发一条评论 → 等几秒 → 把那条评论删掉。帖子被顶上去，楼层还是干净的。\n\n- 后台跑之前先实测通了链路：`comment/create`（纯 md5 签名）发出 → `post/detail` 按「自己 + 文本」捞回评论 ID → `comment/destroy/ANDROID/2.0` 删掉。删评论只要 `2.0` 这个版本，而且不用签名（4.1.8 一律「返回异常」）。\n- 一轮实测日志：`顶了一次 · 顶一下，别沉了 · 评论 #698489335 已删干净`。\n\n**2. 自动回复（新）**\n\n盯一个帖子，别人有新评论就回一句，回过的记进已回列表，不会重复回；只回别人的评论，自己发的不碰。\n\n- 目标识别实测：`会回 #697478360 Gif.`（干跑，不真发）。\n- 话术一行一条，随机抽；次数到上限自动停。\n\n**3. 消息页回复改成就地发**\n\n原来点「回复」要跳到老页面 `create/createComment.php` 再填再发。现在点开就是一个输入框，写完点发送，走的是 `cmt.php` 那条评论接口，发完按钮直接变「已回」，人不用离开消息页。\n\n**4. 两页都放在面板上**\n\n面板九宫格新增「自动顶帖」「自动回复」两块，参数、日志、开始/停都在同一页。\n\n**丑话照旧放在页面上**\n\n顶帖本质是刷活跃，平台规则不鼓励，间隔给到 5 分钟以上、一天别超过几十次；官方对评论有限速，太密会回「评论太快了!喝杯茶休息休息」，程序会自己多等 60 秒。这一页开着才跑，退出去就停，状态存本地，回来自动接着算。",
   "assets": [
     {
-      "name": "xiaojn_v2.9.2.apk",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.9.2/xiaojn_v2.9.2.apk",
-      "size": 22831546
+      "name": "xiaojn_v3.0.0.apk",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v3.0.0/xiaojn_v3.0.0.apk",
+      "size": 22839871
     },
     {
-      "name": "xiaojn_v2.9.2_web.zip",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.9.2/xiaojn_v2.9.2_web.zip",
-      "size": 5628272
+      "name": "xiaojn_v3.0.0_web.zip",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v3.0.0/xiaojn_v3.0.0_web.zip",
+      "size": 5636542
     }
   ],
   "cdndl": {
-    "apk": "https://aka.doubaocdn.com/s/AMp0UEqFDW",
-    "www": "https://aka.doubaocdn.com/s/j9faCNVP41"
+    "apk": "https://aka.doubaocdn.com/s/h7nWDjzTOa",
+    "www": "https://aka.doubaocdn.com/s/E4nMD0Cyeb"
   },
-  "ts": 1798876000
+  "ts": 1798876569
 }

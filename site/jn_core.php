@@ -14,7 +14,7 @@ define('JN_CORE', '1.0');
 error_reporting(E_ALL & ~E_NOTICE & ~E_DEPRECATED & ~E_WARNING);
 
 define('JN_HOST', 'https://floor.huluxia.com');
-define('JN_APP_VER', '2.9.2');
+define('JN_APP_VER', '3.0.0');
 define('JN_REPO', 'Jn6661314/xiaojnyun');
 define('JN_SALT', 'dc9ae0b1c8bae7ccf421cd1607bc3b14');
 define('JN_DEVICE', '[d]jn-0000-4a7c-9c1e-8f2b6d5a1c33');
@@ -264,6 +264,98 @@ function jn_praise($postId)
     $r = jn_curl(JN_HOST . '/post/praise/ANDROID/2.1', http_build_query($p));
     if (!is_array($r)) $r = array('status' => '-2', 'msg' => '服务器没回话');
     if (!isset($r['msg'])) $r['msg'] = '';
+    return $r;
+}
+
+/* 删自己的评论：只有 ANDROID/2.0 认，而且不用签名（4.1.8 一律返回异常，实测） */
+function jn_comment_destroy($commentId, $postId = '')
+{
+    $commentId = preg_replace('/\D/', '', (string)$commentId);
+    if ($commentId === '') return array('status' => 0, 'msg' => '评论 ID 空了');
+    $key = jn_key();
+    if ($key === '') return array('status' => '-2', 'msg' => '没登录');
+    $p = jn_pub();
+    $p['_key'] = $key;
+    $p['device_code'] = jn_device();
+    $p['comment_id'] = $commentId;
+    if ((string)$postId !== '') $p['post_id'] = preg_replace('/\D/', '', (string)$postId);
+    $r = jn_curl(JN_HOST . '/comment/destroy/ANDROID/2.0', http_build_query($p));
+    if (!is_array($r)) return array('status' => '-2', 'msg' => '服务器没回话');
+    $msg = isset($r['msg']) ? trim((string)$r['msg']) : '';
+    if (isset($r['status']) && $r['status'] == 1 && $msg === '') $msg = '删掉了';
+    $r['msg'] = $msg !== '' ? $msg : '没删掉';
+    return $r;
+}
+
+/* 刚发的评论 ID 拿不到（comment/create 回 commentID=0），去详情里按「自己 + 文本」捞最新那条 */
+function jn_find_my_comment($postId, $text, $afterCommentIds = array())
+{
+    $postId = preg_replace('/\D/', '', (string)$postId);
+    if ($postId === '') return '';
+    $me = (string)jn_uid();
+    $r = jn_curl(JN_HOST . '/post/detail/ANDROID/4.2.2?' . http_build_query(array_merge(
+        jn_pub(), array('_key' => jn_key(), 'device_code' => jn_device(), 'post_id' => $postId, 'page_size' => '50')
+    )));
+    $cs = isset($r['comments']) && is_array($r['comments']) ? $r['comments'] : array();
+    for ($i = count($cs) - 1; $i >= 0; $i--) {
+        $c = $cs[$i];
+        $cid = isset($c['commentID']) ? (string)$c['commentID'] : '';
+        if ($cid === '' || in_array($cid, $afterCommentIds, true)) continue;
+        if (isset($c['user']['userID']) && (string)$c['user']['userID'] !== $me) continue;
+        if ($text !== '' && trim((string)(isset($c['text']) ? $c['text'] : '')) !== trim($text)) continue;
+        return $cid;
+    }
+    return '';
+}
+
+/* 送葫芦：credits/transfer。主帖 type_id=1 时 post_id 是帖子 ID，楼层 type_id=2 时是评论 ID */
+function jn_credit_transfer($targetId, $type, $score, $reason)
+{
+    $targetId = preg_replace('/\D/', '', (string)$targetId);
+    $type = (int)$type === 2 ? 2 : 1;
+    $score = max(1, min(500, (int)$score));
+    $reason = trim((string)$reason);
+    if ($targetId === '') return array('status' => 0, 'msg' => '目标 ID 空了');
+    if ($reason === '') $reason = '一点心意';
+    if (function_exists('mb_substr')) $reason = mb_substr($reason, 0, 20, 'UTF-8');
+    $key = jn_key();
+    if ($key === '') return array('status' => '-2', 'msg' => '没登录，先去面板登录');
+    $p = jn_pub();
+    $p['_key'] = $key;
+    $p['device_code'] = jn_device();
+    $p['post_id'] = $targetId;
+    $p['type_id'] = (string)$type;
+    $p['isadmin'] = '0';
+    $p['score'] = (string)$score;
+    $p['score_txt'] = $reason;
+    $r = jn_curl(JN_HOST . '/credits/transfer/ANDROID/4.2.4', http_build_query($p));
+    if (!is_array($r)) return array('status' => '-2', 'msg' => '服务器没回话');
+    $msg = isset($r['msg']) ? trim((string)$r['msg']) : '';
+    if (isset($r['status']) && $r['status'] == 1 && $msg === '') $msg = '送出去了';
+    $r['msg'] = $msg !== '' ? $msg : '没送出去';
+    return $r;
+}
+
+/* 删自己发的帖子：只有 ANDROID/2.0 认，签名走原生桥（网页版做不了） */
+function jn_post_destroy($postId)
+{
+    $postId = preg_replace('/\D/', '', (string)$postId);
+    if ($postId === '') return array('status' => 0, 'msg' => '帖子 ID 空了');
+    $key = jn_key();
+    if ($key === '') return array('status' => '-2', 'msg' => '没登录');
+    $dev = jn_device();
+    $sign = jn_native_sign(jn_join_sorted(array('_key' => $key, 'device_code' => $dev, 'post_id' => $postId)));
+    if ($sign === '') return array('status' => '-9', 'msg' => '签名桥没启动：删帖只能在 APK 里做');
+    $p = jn_pub();
+    $p['_key'] = $key;
+    $p['device_code'] = $dev;
+    $p['post_id'] = $postId;
+    $p['sign'] = $sign;
+    $r = jn_curl(JN_HOST . '/post/destroy/ANDROID/2.0', http_build_query($p));
+    if (!is_array($r)) return array('status' => '-2', 'msg' => '服务器没回话');
+    $msg = isset($r['msg']) ? trim((string)$r['msg']) : '';
+    if (isset($r['status']) && $r['status'] == 1 && $msg === '') $msg = '删掉了';
+    $r['msg'] = $msg !== '' ? $msg : '没删掉';
     return $r;
 }
 
