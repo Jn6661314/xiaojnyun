@@ -1,24 +1,24 @@
 {
-  "ver": "2.9.0",
-  "tag": "v2.9.0",
-  "name": "v2.9.0 · 评论 / 点赞 / 指定评论回复",
-  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.9.0",
-  "body": "## v2.9.0（2027-01-02）\n\n**1. 帖子评论：能真发了**\n\nv2.8.0 里我写「评论只认官方客户端签名」，这版把它推翻了——签名其实也是纯 md5，跟签到、关注一个套路，只是待签串一直猜错。\n\n- 正确配方：`md5(\"_key{key}comment_id{cid}device_code{dev}images{imgs}post_id{pid}text{text}\" + fa1c28a5b62e79c3e63d9030b6142e4b)`，字段按 key 字典序、值原样拼、不带分隔符。\n- 帖子页底部就是评论框，发完自动刷新，新评论直接出现在列表里。\n- 实测：中文两条「发布成功」，纯英文那条被丢进审核（官方 `code 201`），照实提示。\n\n**2. 指定评论回复**\n\n- 每条评论右边一个「回复」，点了输入框上方出现「回 @某某 的评论」，发出去就挂在目标评论下面，列表里带一行引用（读 `refComment`）。\n- 实现就是把 `comment_id` 从 `0` 换成目标评论的 `commentID`，签名同款。\n\n**3. 帖子点赞**\n\n- 帖子页「点赞」按钮，走 `post/praise/ANDROID/2.1`，`sign = md5(\"post_id{pid}\" + cPqz…盐)`。\n- 点过显示「已赞」；重复点官方回「喝口茶，休息一会~」，按操作频繁照实提示。\n- 取消点赞没找到端点（`praise/destroy` 的 2.0 / 2.1 都是 404），暂时只能点赞。\n\n**4. 顺手记下的接口事实**\n\n- 帖子评论列表不用另找接口：`post/detail` 自带 `comments`（含 `refComment` 引用、`praise`、`seq` 楼层号），翻页用 `page_no`。\n- `/comment/create/list` 是「某人发过的评论」，不是帖子评论，别拿来当评论区。\n\n网页部分走热更新即可，整包只是带上新页面。",
+  "ver": "2.9.1",
+  "tag": "v2.9.1",
+  "name": "v2.9.1 · 一言位置换成葫芦乞讨",
+  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.9.1",
+  "body": "## v2.9.1（2027-01-02）\n\n**面板上的「一言」位置换成「葫芦乞讨」**\n\n九宫格原来第三行躺着一个「一言 · 随机一句话」，跟功能列表里的常用动作不搭。这版把这个位置换成 **葫芦乞讨 / 发帖讨 + 捞热帖**，进面板两步就能开讨，不用先绕去社区页。\n\n- 社区页那格「葫芦乞讨」保留，两处都能进，页面是同一个。\n- 一言本身没删，`yy.php` 还在，走「旧工具目录」照样能翻到。\n\n纯粹是入口位置调整，功能逻辑一行没动。",
   "assets": [
     {
-      "name": "xiaojn_v2.9.0.apk",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.9.0/xiaojn_v2.9.0.apk",
+      "name": "xiaojn_v2.9.1.apk",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.9.1/xiaojn_v2.9.1.apk",
       "size": 22831546
     },
     {
-      "name": "xiaojn_v2.9.0_web.zip",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.9.0/xiaojn_v2.9.0_web.zip",
-      "size": 5627601
+      "name": "xiaojn_v2.9.1_web.zip",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.9.1/xiaojn_v2.9.1_web.zip",
+      "size": 5627606
     }
   ],
   "cdndl": {
-    "apk": "https://aka.doubaocdn.com/s/2UTiU1l4wi",
-    "www": "https://aka.doubaocdn.com/s/ZVAZvkUoUH"
+    "apk": "https://aka.doubaocdn.com/s/YjtbZyXh2j",
+    "www": "https://aka.doubaocdn.com/s/MGq9jn7GTQ"
   },
-  "ts": 1798871612
+  "ts": 1798873989
 }
