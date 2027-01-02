@@ -8,17 +8,17 @@
     {
       "name": "xiaojn_v2.8.0.apk",
       "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.8.0/xiaojn_v2.8.0.apk",
-      "size": 22827453
+      "size": 22827386
     },
     {
       "name": "xiaojn_v2.8.0_web.zip",
       "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.8.0/xiaojn_v2.8.0_web.zip",
-      "size": 5625079
+      "size": 5624766
     }
   ],
   "cdndl": {
-    "apk": "https://aka.doubaocdn.com/s/qtAizPw2Mz",
-    "www": "https://aka.doubaocdn.com/s/IzrFSqFADh"
+    "apk": "https://aka.doubaocdn.com/s/vLecved0Ci",
+    "www": "https://aka.doubaocdn.com/s/QDXOKTwfKt"
   },
-  "ts": 1798861127
+  "ts": 1798869814
 }
