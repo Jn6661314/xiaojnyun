@@ -45,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['act']) && $_POST['act
     $ai_err = $r['ai_err'];
 }
 $conf = jn_ai_conf();
-$hasAI = ($conf['base'] !== '' && $conf['key'] !== '');
+$hasAI = jn_ai_ready();
 $styles = array('日常', '游戏吐槽', '校园', '吃饭', '通勤', '熬夜', '宿舍', '求问求助');
 $fmts = array(
     array('st1.php', '格式 1', '短句水帖', '一句话，最像随手发的'),

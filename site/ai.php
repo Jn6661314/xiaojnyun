@@ -11,7 +11,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             isset($_POST['base']) ? $_POST['base'] : '',
             isset($_POST['key']) ? $_POST['key'] : '',
             isset($_POST['model']) ? $_POST['model'] : '',
-            isset($_POST['style']) ? $_POST['style'] : ''
+            isset($_POST['style']) ? $_POST['style'] : '',
+            isset($_POST['provider']) ? $_POST['provider'] : '',
+            isset($_POST['pkey']) ? $_POST['pkey'] : null
         );
         if ($ok) $msg = '已保存到本机（data/ai.json，权限 600）';
         else $err = '保存失败：data 目录不可写';
@@ -30,7 +32,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 $conf = jn_ai_conf();
-$hasAI = ($conf['base'] !== '' && $conf['key'] !== '');
+$hasAI = jn_ai_ready();
+$prov = isset($conf['provider']) ? (string)$conf['provider'] : 'auto';
+$provOpts = array(
+    'auto'   => array('自动（有 Key 就先用自己的，失败走免费线路）', '推荐。填了自定义 Key 就用你的，接口挂了自动退回免费线路，不会一条都发不出去。'),
+    'free'   => array('免费线路（不用 Key，可能有 45 秒限流）', '不花一分钱，直接能用；缺点是同一网络约 45 秒才能回一条，被限了就隔一会儿再点。'),
+    'custom' => array('只用自定义 OpenAI 兼容接口', '有自己的 Key 最稳，DeepSeek、通义、Kimi、硅基流动、one-api 都行；配错了不会退回免费线路。'),
+);
 $styles = array('日常', '游戏吐槽', '校园', '吃饭', '通勤', '熬夜', '宿舍', '求问求助', '一句话');
 ?>
 <!DOCTYPE html>
@@ -63,15 +71,24 @@ $styles = array('日常', '游戏吐槽', '校园', '吃饭', '通勤', '熬夜'
   <?php if ($err !== ''): ?><div class="jn-alert err"><?php echo htmlspecialchars($err, ENT_QUOTES, 'UTF-8'); ?></div><?php endif; ?>
 
   <div class="jn-card">
-    <div class="jn-card-t"><?php echo jn_icon('spark', 17); ?>接自己的 AI<span class="jn-tag"><?php echo $hasAI ? '已配置' : '未配置'; ?></span></div>
+    <div class="jn-card-t"><?php echo jn_icon('spark', 17); ?>AI 线路<span class="jn-tag"><?php echo $hasAI ? '可用' : '还没配好'; ?></span></div>
     <form method="post">
       <input type="hidden" name="act" value="save">
-      <label class="ai-lab">接口地址（OpenAI 兼容，填到 /v1 就行）</label>
+      <label class="ai-lab">用哪条线路</label>
+      <select class="ai-in" name="provider">
+        <?php foreach ($provOpts as $pk => $pv): ?>
+          <option value="<?php echo $pk; ?>"<?php echo $pk === $prov ? ' selected' : ''; ?>><?php echo htmlspecialchars($pv[0], ENT_QUOTES, 'UTF-8'); ?></option>
+        <?php endforeach; ?>
+      </select>
+      <div class="ai-tip" style="margin-top:6px"><?php echo htmlspecialchars($provOpts[$prov][1], ENT_QUOTES, 'UTF-8'); ?></div>
+      <label class="ai-lab">接口地址（OpenAI 兼容，填到 /v1 就行；用免费线路可留空）</label>
       <input class="ai-in" name="base" placeholder="https://api.openai.com/v1　或　https://api.deepseek.com/v1" value="<?php echo htmlspecialchars($conf['base'], ENT_QUOTES, 'UTF-8'); ?>">
       <label class="ai-lab">API Key</label>
       <input class="ai-in" name="key" type="password" placeholder="sk-..." value="<?php echo htmlspecialchars($conf['key'], ENT_QUOTES, 'UTF-8'); ?>">
       <label class="ai-lab">模型名</label>
       <input class="ai-in" name="model" placeholder="gpt-4o-mini / deepseek-chat / qwen-plus" value="<?php echo htmlspecialchars($conf['model'], ENT_QUOTES, 'UTF-8'); ?>">
+      <label class="ai-lab">免费线路 Key（可选，注册 Pollinations 后填这里就没有 45 秒限制）</label>
+      <input class="ai-in" name="pkey" type="password" placeholder="留空就用匿名免费额度" value="<?php echo htmlspecialchars(isset($conf['pkey']) ? $conf['pkey'] : '', ENT_QUOTES, 'UTF-8'); ?>">
       <label class="ai-lab">默认风格</label>
       <input class="ai-in" name="style" placeholder="日常" value="<?php echo htmlspecialchars($conf['style'], ENT_QUOTES, 'UTF-8'); ?>">
       <div class="jn-row" style="margin-top:14px">
@@ -84,7 +101,8 @@ $styles = array('日常', '游戏吐槽', '校园', '吃饭', '通勤', '熬夜'
     </form>
     <div class="ai-tip">
       Key 只保存在本机 <code>data/ai.json</code>（权限 600），不上传、不外发；公共网站上部署时建议不用，或改用只读的临时 Key。<br>
-      不配置也能用：会走内置的 60 条日常语料，再兜底到公共免费接口（一言 / 日常一句）。
+      <b>不填 Key 也能用</b>：选「免费线路」走 Pollinations（匿名额度约每 45 秒一条），被限流时页面会直说，等一会儿再点就行。<br>
+      免费线路也不通时，会自动退回内置的 60 条日常语料 + 公共一句接口，不会让你空着手。
     </div>
   </div>
 
@@ -112,7 +130,7 @@ $styles = array('日常', '游戏吐槽', '校园', '吃饭', '通勤', '熬夜'
       <?php if ($ai_err !== ''): ?>
         <div class="jn-alert err">AI 调用失败：<?php echo htmlspecialchars($ai_err, ENT_QUOTES, 'UTF-8'); ?>（下面用的是内置语料）</div>
       <?php elseif ($hasAI): ?>
-        <div class="jn-alert ok">已用你的 AI 生成</div>
+        <div class="jn-alert ok">已用 AI 生成<?php echo $prov === 'free' ? '（免费线路）' : ''; ?></div>
       <?php endif; ?>
       <?php if (empty($lines)): ?>
         <div class="jn-empty">没生成出内容，检查一下接口地址和模型名</div>
@@ -159,7 +177,8 @@ $styles = array('日常', '游戏吐槽', '校园', '吃饭', '通勤', '熬夜'
     <div class="jn-card-t"><?php echo jn_icon('shield', 17); ?>说明</div>
     <div class="ai-tip">
       装 APK 后可以在这里直接「一键发布」（走官方原生签名）；纯网页版没有原生库，点发布会提示去 APK 里发，仍可一键复制文案。<br>
-      支持 OpenAI、DeepSeek、通义千问、Kimi、硅基流动、one-api 等所有 OpenAI 兼容接口。
+      支持 OpenAI、DeepSeek、通义千问、Kimi、硅基流动、one-api 等所有 OpenAI 兼容接口；不想配 Key 就选免费线路。<br>
+      选好线路后，自动顶帖 / 自动回复页也能勾「这一条让 AI 现写」，不用再自己囤话术。
     </div>
   </div>
 

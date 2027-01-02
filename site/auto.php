@@ -77,6 +77,22 @@ $defLines = implode("\n", (array)$conf['lines']);
       <textarea class="auto-ta" id="lines"><?php echo htmlspecialchars($isBump ? $defLines : "谢谢捧场[玫瑰]\n收到，我也去看看\n哈哈是的\n这个我回头补一句", ENT_QUOTES, 'UTF-8'); ?></textarea>
     </div>
 
+    <div class="jn-field" style="margin-top:6px">
+      <label style="display:flex;align-items:center;gap:8px">
+        <input type="checkbox" id="aiUse" style="width:auto;margin:0">
+        <span><?php echo $isBump ? '这一条让 AI 现写（顶帖不必囤话术）' : '回复让 AI 现写（按对方说的话接）'; ?></span>
+      </label>
+    </div>
+    <div class="jn-row" style="gap:8px;margin-top:-2px">
+      <div class="jn-field" style="flex:1">
+        <label>AI 风格</label>
+        <input id="aiStyle" placeholder="<?php echo $isBump ? '短句顶帖' : '自然接话'; ?>" value="<?php echo $isBump ? '短句顶帖' : '自然接话'; ?>">
+      </div>
+      <button class="jn-btn sm ghost" id="tryai" type="button" style="align-self:flex-end;margin-bottom:10px">试写一条</button>
+    </div>
+    <div class="jn-note" style="margin-top:-2px">开了 AI 就用下面「AI 线路」现写，写不出来自动退回话术框里的句子，不会停摆；风格可试：短句顶帖 / 真诚夸奖 / 提问互动 / 自然接话。</div>
+    <div id="aitry" class="jn-note" style="margin-top:6px"></div>
+
     <div class="jn-row" style="margin-top:10px">
       <button class="jn-btn sm" id="save" type="button">保存设置</button>
       <button class="jn-btn sm ghost" id="zero" type="button">次数清零</button>
@@ -113,6 +129,7 @@ $defLines = implode("\n", (array)$conf['lines']);
   var MODE = <?php echo json_encode($tab); ?>;
   var pidEl=document.getElementById('pid'), gminEl=document.getElementById('gap_min'), gmaxEl=document.getElementById('gap_max'), capEl=document.getElementById('cap');
   var linesEl=document.getElementById('lines'), logEl=document.getElementById('log'), statEl=document.getElementById('stat');
+  var aiUseEl=document.getElementById('aiUse'), aiStyleEl=document.getElementById('aiStyle'), aitryEl=document.getElementById('aitry');
   var dot=document.getElementById('dot'), counter=document.getElementById('counter'), savelog=document.getElementById('savelog');
   var timer=null, state=null, nextAt=0;
 
@@ -140,13 +157,17 @@ $defLines = implode("\n", (array)$conf['lines']);
       if(c.gap_min) gminEl.value = c.gap_min;
       if(c.gap_max) gmaxEl.value = c.gap_max;
       if(c.cap) capEl.value = c.cap;
+      aiUseEl.checked = !!c.ai;
+      if(c.ai_style) aiStyleEl.value = c.ai_style;
     }
   }
 
   function save(reset){
     var b='mode='+MODE+'&pid='+encodeURIComponent(pidEl.value)
       +'&gap_min='+encodeURIComponent(gminEl.value)+'&gap_max='+encodeURIComponent(gmaxEl.value)
-      +'&cap='+encodeURIComponent(capEl.value)+'&lines='+encodeURIComponent(linesEl.value)+(reset?'&reset=1':'');
+      +'&cap='+encodeURIComponent(capEl.value)+'&lines='+encodeURIComponent(linesEl.value)
+      +'&ai='+(aiUseEl.checked?'1':'0')+'&ai_style='+encodeURIComponent(aiStyleEl.value)
+      +(reset?'&reset=1':'');
     api('autojob.php?do=conf', b).then(function(j){
       if(j && j.ok){ savelog.textContent = reset ? '已保存，次数清零了' : '存好了'; render(j.state); }
       else savelog.textContent = (j&&j.msg)||'没存上';
@@ -204,6 +225,16 @@ $defLines = implode("\n", (array)$conf['lines']);
     gminEl.value = lo; gmaxEl.value = hi;
   }
   document.getElementById('rollgap').addEventListener('click', rollGap);
+
+  document.getElementById('tryai').addEventListener('click', function(){
+    aitryEl.textContent = '正在让 AI 写…';
+    var u = 'autojob.php?do=try&mode=' + MODE + '&style=' + encodeURIComponent(aiStyleEl.value);
+    if(MODE==='reply' && linesEl.value.trim()) u += '&ctx=' + encodeURIComponent(linesEl.value.split(/\r?\n/)[0]);
+    api(u, '').then(function(j){
+      if(j && j.ok){ aitryEl.textContent = 'AI 写的是：' + j.text + (j.via ? '（' + j.via + '）' : ''); }
+      else { aitryEl.textContent = ((j&&j.msg)||'没写出来') + '，跑起来会用话术：' + ((j&&j.fallback)||''); }
+    }).catch(function(){ aitryEl.textContent = '网络断了'; });
+  });
 
   document.getElementById('save').addEventListener('click', function(){ save(false); });
   document.getElementById('zero').addEventListener('click', function(){ save(true); });

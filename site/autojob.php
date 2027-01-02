@@ -13,8 +13,8 @@ function jn_auto_file()
 function jn_auto_default()
 {
     return array(
-        'bump'  => array('pid' => '', 'gap' => 300, 'gap_min' => 0, 'gap_max' => 0, 'cap' => 200, 'used' => 0, 'lines' => array(), 'del' => 0, 'fail' => 0),
-        'reply' => array('pid' => '', 'gap' => 60, 'gap_min' => 0, 'gap_max' => 0, 'cap' => 50, 'used' => 0, 'lines' => array(), 'seen' => array(), 'fail' => 0),
+        'bump'  => array('pid' => '', 'gap' => 300, 'gap_min' => 0, 'gap_max' => 0, 'cap' => 200, 'used' => 0, 'lines' => array(), 'del' => 0, 'fail' => 0, 'ai' => 0, 'ai_style' => '短句顶帖'),
+        'reply' => array('pid' => '', 'gap' => 60, 'gap_min' => 0, 'gap_max' => 0, 'cap' => 50, 'used' => 0, 'lines' => array(), 'seen' => array(), 'fail' => 0, 'ai' => 0, 'ai_style' => '自然接话'),
         'log'   => array(),
     );
 }
@@ -75,6 +75,17 @@ function jn_auto_pick(array $conf)
     return $ls[mt_rand(0, count($ls) - 1)];
 }
 
+/* 这一条用哪句：开了 AI 就先让 AI 现写，写不出来再退回本地话术，保证不会卡住不发 */
+function jn_auto_text(array $conf, $mode = 'bump', $ctx = '')
+{
+    if (!empty($conf['ai'])) {
+        $style = isset($conf['ai_style']) ? (string)$conf['ai_style'] : '';
+        $r = jn_gen_comment($ctx, $style, $mode);
+        if (!empty($r['ok']) && trim((string)$r['text']) !== '') return trim((string)$r['text']);
+    }
+    return jn_auto_pick($conf);
+}
+
 function jn_auto_log(&$d, $msg)
 {
     array_unshift($d['log'], array('t' => date('H:i:s'), 'm' => $msg));
@@ -113,6 +124,9 @@ if ($do === 'conf') {
         if ($l !== '') $ls[] = $l;
     }
     $c['lines'] = array_slice($ls, 0, 30);
+    $c['ai'] = (!empty($_POST['ai']) && (string)$_POST['ai'] === '1') ? 1 : 0;
+    $c['ai_style'] = isset($_POST['ai_style']) ? trim((string)$_POST['ai_style']) : '';
+    if ($c['ai_style'] === '') $c['ai_style'] = ($mode === 'reply') ? '自然接话' : '短句顶帖';
     if (isset($_POST['reset']) && (string)$_POST['reset'] === '1') {
         $c['used'] = 0;
         $c['fail'] = 0;
@@ -125,6 +139,20 @@ if ($do === 'conf') {
 }
 
 if ($do === 'state') jn_auto_out(array('ok' => 1, 'state' => $d));
+
+/* 试写一条：页面上的「让 AI 试写一条」用，不落库、不发出去 */
+if ($do === 'try') {
+    $mode = isset($_GET['mode']) ? (string)$_GET['mode'] : 'bump';
+    $mode = $mode === 'reply' ? 'reply' : 'bump';
+    $style = isset($_GET['style']) ? trim((string)$_GET['style']) : '';
+    if ($style === '') $style = ($mode === 'reply') ? '自然接话' : '短句顶帖';
+    $ctx = isset($_GET['ctx']) ? trim((string)$_GET['ctx']) : '';
+    $r = jn_gen_comment($ctx, $style, $mode);
+    if (!empty($r['ok'])) {
+        jn_auto_out(array('ok' => 1, 'text' => $r['text'], 'via' => isset($r['via']) ? $r['via'] : '', 'fallback' => jn_auto_pick($d[$mode])));
+    }
+    jn_auto_out(array('ok' => 0, 'msg' => isset($r['err']) ? $r['err'] : '没写出来', 'fallback' => jn_auto_pick($d[$mode])));
+}
 
 if ($do === 'clear') {
     $d['log'] = array();
@@ -142,7 +170,7 @@ if ($do === 'cycle') {
 
     /* ---- 自动顶帖：发一条 → 等几秒 → 删掉 ---- */
     if ($mode === 'bump') {
-        $text = jn_auto_pick($c);
+        $text = jn_auto_text($c, 'bump', '');
         $r = jn_comment_create($c['pid'], $text, 0);
         if (!isset($r['status']) || $r['status'] != 1) {
             $msg = isset($r['msg']) ? (string)$r['msg'] : '没发出去';
@@ -196,7 +224,10 @@ if ($do === 'cycle') {
     if (isset($_GET['dry']) && (string)$_GET['dry'] === '1') {
         jn_auto_out(array('ok' => 1, 'dry' => 1, 'msg' => '会回 #' . $cid . ' ' . $nick, 'wait' => jn_auto_gap($c), 'state' => $d));
     }
-    $text = jn_auto_pick($c);
+    $ctx = '';
+    if (isset($target['content'])) $ctx = (string)$target['content'];
+    elseif (isset($target['text'])) $ctx = (string)$target['text'];
+    $text = jn_auto_text($c, 'reply', $ctx);
     $r = jn_comment_create($c['pid'], $text, $cid);
     if (!isset($r['status']) || $r['status'] != 1) {
         $msg = isset($r['msg']) ? (string)$r['msg'] : '没发出去';

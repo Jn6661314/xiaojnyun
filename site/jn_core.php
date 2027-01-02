@@ -14,7 +14,7 @@ define('JN_CORE', '1.0');
 error_reporting(E_ALL & ~E_NOTICE & ~E_DEPRECATED & ~E_WARNING);
 
 define('JN_HOST', 'https://floor.huluxia.com');
-define('JN_APP_VER', '3.0.1');
+define('JN_APP_VER', '3.0.2');
 define('JN_REPO', 'Jn6661314/xiaojnyun');
 define('JN_SALT', 'dc9ae0b1c8bae7ccf421cd1607bc3b14');
 define('JN_DEVICE', '[d]jn-0000-4a7c-9c1e-8f2b6d5a1c33');
@@ -1923,21 +1923,26 @@ function jn_content_dir()
 
 function jn_ai_conf()
 {
-    $def = array('base' => '', 'key' => '', 'model' => '', 'style' => '日常');
+    $def = array('base' => '', 'key' => '', 'model' => '', 'style' => '日常', 'provider' => 'auto', 'pkey' => '');
     $f = jn_content_dir() . '/ai.json';
     if (!is_file($f)) return $def;
     $j = json_decode((string)@file_get_contents($f), true);
     return is_array($j) ? array_merge($def, $j) : $def;
 }
 
-function jn_ai_save($base, $key, $model, $style)
+function jn_ai_save($base, $key, $model, $style, $provider = '', $pkey = null)
 {
     $f = jn_content_dir() . '/ai.json';
+    $old = jn_ai_conf();
+    $prov = trim((string)$provider);
+    if (!in_array($prov, array('auto', 'free', 'custom'), true)) $prov = isset($old['provider']) ? (string)$old['provider'] : 'auto';
     $data = array(
-        'base'  => trim((string)$base),
-        'key'   => trim((string)$key),
-        'model' => trim((string)$model),
-        'style' => trim((string)$style),
+        'base'     => trim((string)$base),
+        'key'      => trim((string)$key),
+        'model'    => trim((string)$model),
+        'style'    => trim((string)$style),
+        'provider' => $prov,
+        'pkey'     => ($pkey === null ? (isset($old['pkey']) ? (string)$old['pkey'] : '') : trim((string)$pkey)),
     );
     if ($data['style'] === '') $data['style'] = '日常';
     $ok = @file_put_contents($f, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
@@ -1945,8 +1950,142 @@ function jn_ai_save($base, $key, $model, $style)
     return $ok !== false;
 }
 
-/* 走 OpenAI 兼容接口（/v1/chat/completions），DeepSeek、通义、Kimi、硅基流动、one-api 都行 */
+/* 现在能用了：免费线路（不用 Key）也算「可用」，只有选了自定义却还没填 Key 才算没配 */
+function jn_ai_ready()
+{
+    $c = jn_ai_conf();
+    $prov = isset($c['provider']) ? (string)$c['provider'] : 'auto';
+    if ($prov === 'custom') return ($c['base'] !== '' && $c['key'] !== '');
+    return true;
+}
+
+/* 一个小 HTTP 帮手：返回 code / body / 响应头，免费线路要用 */
+function jn_ai_http($url, $post = null, array $headers = array(), $timeout = 30)
+{
+    $hdr = array();
+    $ch = curl_init();
+    $opt = array(
+        CURLOPT_URL            => $url,
+        CURLOPT_RETURNTRANSFER => 1,
+        CURLOPT_CONNECTTIMEOUT => 8,
+        CURLOPT_TIMEOUT        => (int)$timeout,
+        CURLOPT_FOLLOWLOCATION => 1,
+        CURLOPT_MAXREDIRS      => 3,
+        CURLOPT_SSL_VERIFYPEER => 0,
+        CURLOPT_SSL_VERIFYHOST => 0,
+        CURLOPT_USERAGENT      => 'Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36',
+        CURLOPT_ENCODING       => '',
+        CURLOPT_HEADERFUNCTION => function ($ch, $line) use (&$hdr) {
+            $p = strpos($line, ':');
+            if ($p !== false) $hdr[strtolower(trim(substr($line, 0, $p)))] = trim(substr($line, $p + 1));
+            return strlen($line);
+        },
+    );
+    if ($post !== null) {
+        $opt[CURLOPT_POST] = 1;
+        $opt[CURLOPT_POSTFIELDS] = $post;
+    }
+    if ($headers) $opt[CURLOPT_HTTPHEADER] = $headers;
+    curl_setopt_array($ch, $opt);
+    $body = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err = curl_error($ch);
+    curl_close($ch);
+    return array('code' => $code, 'body' => ($body === false ? '' : (string)$body), 'err' => $err, 'hdr' => $hdr);
+}
+
+/* 免费线路：不需要 Key，网页版 / APK 里都能直接用 */
+function jn_ai_free_chat($sys, $user, $maxTokens = 500, $temp = 0.9)
+{
+    $prompt = $sys . "\n\n" . $user;
+    $errs = array();
+
+    /* 线路 1：Pollinations 的 OpenAI 兼容口，免 Key、返回标准 JSON，最省事 */
+    $c0 = jn_ai_conf();
+    $pkey = isset($c0['pkey']) ? trim((string)$c0['pkey']) : '';
+    $h0 = array('Content-Type: application/json');
+    $h1 = array('Accept: text/plain');
+    if ($pkey !== '') { $h0[] = 'Authorization: Bearer ' . $pkey; $h1[] = 'Authorization: Bearer ' . $pkey; }
+    $payload0 = json_encode(array(
+        'model'    => 'openai',
+        'messages' => array(array('role' => 'user', 'content' => $prompt)),
+        'referrer' => 'xiaojn',
+    ), JSON_UNESCAPED_UNICODE);
+    $r0 = jn_ai_http('https://text.pollinations.ai/openai', $payload0, $h0, 26);
+    if ($r0['code'] === 200) {
+        $j0 = json_decode($r0['body'], true);
+        if (isset($j0['choices'][0]['message']['content']) && trim((string)$j0['choices'][0]['message']['content']) !== '') {
+            return array('ok' => true, 'text' => trim((string)$j0['choices'][0]['message']['content']), 'err' => '', 'via' => 'pollinations');
+        }
+    }
+    $errs[] = 'pollinations/openai HTTP ' . $r0['code'];
+
+    /* 线路 2：Pollinations 纯文本口（GET），同一个出口 IP 请求太密会被限 */
+    $u = 'https://text.pollinations.ai/' . rawurlencode($prompt) . '?model=openai&referrer=xiaojn';
+    $r = jn_ai_http($u, null, $h1, 20);
+    $body = trim($r['body']);
+    if ($r['code'] === 200 && $body !== '' && substr($body, 0, 1) !== '{') {
+        return array('ok' => true, 'text' => $body, 'err' => '', 'via' => 'pollinations-text');
+    }
+    if ($r['code'] === 402 || $r['code'] === 429) {
+        $errs[] = '免费线路被限流了（Pollinations 免费额度约每 45 秒一条），隔一会儿再试，或在下面填自己的 Key';
+    } else {
+        $errs[] = 'pollinations/text HTTP ' . $r['code'];
+    }
+
+    /* 线路 3：DuckDuckGo AI Chat，先取 x-vqd-4 再 POST，返回是 SSE */
+    $st = jn_ai_http('https://duckduckgo.com/duckchat/v1/status', null, array('x-vqd-accept: 1'), 12);
+    $vqd = isset($st['hdr']['x-vqd-4']) ? trim((string)$st['hdr']['x-vqd-4']) : '';
+    if ($vqd !== '') {
+        $payload = json_encode(array(
+            'model'    => 'gpt-4o-mini',
+            'messages' => array(array('role' => 'user', 'content' => $prompt)),
+        ), JSON_UNESCAPED_UNICODE);
+        $r2 = jn_ai_http('https://duckduckgo.com/duckchat/v1/chat', $payload, array(
+            'Content-Type: application/json',
+            'x-vqd-4: ' . $vqd,
+        ), 26);
+        $txt = '';
+        foreach (preg_split('/\r?\n/', $r2['body']) as $line) {
+            $line = trim($line);
+            if (strpos($line, 'data:') !== 0) continue;
+            $js = trim(substr($line, 5));
+            if ($js === '' || $js === '[DONE]') continue;
+            $o = json_decode($js, true);
+            if (isset($o['message'])) $txt .= (string)$o['message'];
+        }
+        if (trim($txt) !== '') return array('ok' => true, 'text' => trim($txt), 'err' => '', 'via' => 'duckduckgo');
+        $errs[] = 'duckduckgo HTTP ' . $r2['code'];
+    } else {
+        $errs[] = 'duckduckgo 没拿到 vqd';
+    }
+
+    return array('ok' => false, 'text' => '', 'err' => '免费线路都不通：' . implode(' / ', $errs), 'via' => 'free');
+}
+
+/* 路由：auto = 有自定义就先用自己的，失败再走免费；free / custom 单选 */
 function jn_ai_chat($sys, $user, $maxTokens = 800, $temp = 0.95)
+{
+    $c = jn_ai_conf();
+    $prov = isset($c['provider']) ? (string)$c['provider'] : 'auto';
+    $hasCustom = ($c['base'] !== '' && $c['key'] !== '');
+    if ($prov === 'custom') {
+        if (!$hasCustom) return array('ok' => false, 'err' => '选了自定义线路，但还没填接口地址或 Key');
+        return jn_ai_chat_custom($sys, $user, $maxTokens, $temp);
+    }
+    if ($prov === 'free') return jn_ai_free_chat($sys, $user, $maxTokens, $temp);
+    if ($hasCustom) {
+        $r = jn_ai_chat_custom($sys, $user, $maxTokens, $temp);
+        if (!empty($r['ok'])) return $r;
+        $f = jn_ai_free_chat($sys, $user, $maxTokens, $temp);
+        if (!empty($f['ok'])) return $f;
+        return array('ok' => false, 'err' => (isset($r['err']) ? $r['err'] : '') . '；' . $f['err']);
+    }
+    return jn_ai_free_chat($sys, $user, $maxTokens, $temp);
+}
+
+/* 走 OpenAI 兼容接口（/v1/chat/completions），DeepSeek、通义、Kimi、硅基流动、one-api 都行 */
+function jn_ai_chat_custom($sys, $user, $maxTokens = 800, $temp = 0.95)
 {
     $c = jn_ai_conf();
     if ($c['base'] === '' || $c['key'] === '') return array('ok' => false, 'err' => '还没填接口地址或 Key');
@@ -2082,9 +2221,8 @@ function jn_gen_lines($n, $style)
     $style = trim((string)$style);
     if ($style === '') $style = '日常';
     $out = array();
-    $c = jn_ai_conf();
     $ai_err = '';
-    if ($c['base'] !== '' && $c['key'] !== '') {
+    if (jn_ai_ready()) {
         $sys = '你在帮一个游戏社区（葫芦侠）的用户写水帖内容。要求：像普通年轻人随手发的帖子，口语、短句、有具体生活细节；不用“家人们”“宝子”这类营销腔，不堆 emoji，不写标题党；每条 30-80 字；只输出正文，每条一行，不要编号、不要引号。';
         $user = '风格：' . $style . '。写 ' . $n . ' 条，主题偏日常、游戏、校园、吃饭、通勤、熬夜、宿舍。';
         $r = jn_ai_chat($sys, $user, 200 + $n * 70);
@@ -2138,9 +2276,8 @@ function jn_gen_posts($n, $style)
     $style = trim((string)$style);
     if ($style === '') $style = '日常';
     $posts = array();
-    $c = jn_ai_conf();
     $ai_err = '';
-    if ($c['base'] !== '' && $c['key'] !== '') {
+    if (jn_ai_ready()) {
         $sys = '你在帮一个游戏社区（葫芦侠）的用户写水帖。要求：像普通年轻人随手发的，口语、短句、有具体生活细节；'
             . '不用“家人们”“宝子”这类营销腔，不堆 emoji，不写标题党。每条给出一个标题和一段正文：'
             . '标题 6~18 字、像真实用户随手起的；正文 30~80 字。'
@@ -2184,6 +2321,39 @@ function jn_gen_posts($n, $style)
         }
     }
     return array('posts' => array_slice($clean, 0, $n), 'ai_err' => $ai_err);
+}
+
+/* 洗一条短评论：取第一行、去引号、最长 30 字 */
+function jn_clean_comment($s)
+{
+    $s = str_replace("\r", '', (string)$s);
+    $parts = preg_split('/\n/u', $s);
+    $s = isset($parts[0]) ? trim($parts[0]) : '';
+    $s = str_replace(array('"', '“', '”', '‘', '’', '`', '*', '#'), '', $s);
+    $s = preg_replace('/^(评论|回复|回答|输出|内容)[:：]\s*/u', '', $s);
+    $s = preg_replace('/\s+/u', ' ', $s);
+    $s = trim($s);
+    if (mb_strlen($s, 'UTF-8') > 30) $s = mb_substr($s, 0, 30, 'UTF-8');
+    if (mb_strlen($s, 'UTF-8') < 2) return '';
+    return $s;
+}
+
+/* 让 AI 现写一条短评论：顶帖 / 自动回复都用它，失败就回空让调用方用本地话术 */
+function jn_gen_comment($ctx, $style = '', $mode = 'bump')
+{
+    $style = trim((string)$style);
+    if ($style === '') $style = ($mode === 'reply') ? '自然接话' : '短句顶帖';
+    $ctx = trim((string)$ctx);
+    $sys = '你在一个中文游戏社区里当普通用户，随手写一条短评论。要求：口语、自然、像真人打的字；'
+        . '不要营销腔、不要“家人们”“宝子”、不堆表情、不提 AI、不带引号；不超过 24 个字；只输出这一句。';
+    $user = '风格：' . $style . '。';
+    if ($ctx !== '') $user .= '帖子或对方的内容：' . mb_substr($ctx, 0, 140, 'UTF-8') . '。';
+    $user .= '写一句跟内容对得上、符合风格的评论。';
+    $r = jn_ai_chat($sys, $user, 90, 0.9);
+    if (empty($r['ok'])) return array('ok' => false, 'text' => '', 'err' => isset($r['err']) ? $r['err'] : '调用失败');
+    $t = jn_clean_comment($r['text']);
+    if ($t === '') return array('ok' => false, 'text' => '', 'err' => 'AI 没给出能用的句子');
+    return array('ok' => true, 'text' => $t, 'err' => '', 'via' => isset($r['via']) ? $r['via'] : '');
 }
 
 /* 页面只要 require 本文件，就会自动获得统一 UI */
