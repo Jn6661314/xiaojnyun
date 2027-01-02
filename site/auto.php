@@ -47,16 +47,30 @@ $defLines = implode("\n", (array)$conf['lines']);
       <input id="pid" inputmode="numeric" placeholder="比如 56240110，从「我的帖子」里点进帖子后地址栏那串数字">
     </div>
 
+    <?php
+    /* 第一次打开时先随机给一段间隔，别让每台机器都用同一个默认节奏 */
+    $baseGap = $isBump ? 300 : 60;
+    $defMin = max(20, (int)round($baseGap * (mt_rand(70, 100) / 100)));
+    $defMax = $defMin + mt_rand($isBump ? 90 : 30, $isBump ? 300 : 120);
+    ?>
     <div class="jn-row" style="gap:8px">
       <div class="jn-field" style="flex:1">
-        <label>间隔（秒）</label>
-        <input id="gap" inputmode="numeric" value="<?php echo $isBump ? 300 : 60; ?>">
+        <label>最小间隔（秒）</label>
+        <input id="gap_min" inputmode="numeric" value="<?php echo $defMin; ?>">
       </div>
+      <div class="jn-field" style="flex:1">
+        <label>最大间隔（秒）</label>
+        <input id="gap_max" inputmode="numeric" value="<?php echo $defMax; ?>">
+      </div>
+    </div>
+    <div class="jn-row" style="gap:8px;margin-top:-4px">
       <div class="jn-field" style="flex:1">
         <label>次数上限</label>
         <input id="cap" inputmode="numeric" value="<?php echo $isBump ? 200 : 50; ?>">
       </div>
+      <button class="jn-btn sm ghost" id="rollgap" type="button" style="align-self:flex-end;margin-bottom:10px">随机一段</button>
     </div>
+    <div class="jn-note" style="margin-top:-2px">每轮在最小～最大之间随机取一个秒数，不按固定节奏发。</div>
 
     <div class="jn-field">
       <label><?php echo $isBump ? '顶帖话术（一行一条，随机用）' : '回复话术（一行一条，随机用）'; ?></label>
@@ -79,7 +93,7 @@ $defLines = implode("\n", (array)$conf['lines']);
       <button class="jn-btn sm ghost" id="clear" type="button">清日志</button>
     </div>
     <div class="auto-log" id="log" style="margin-top:10px"></div>
-    <div class="jn-note" style="margin-top:10px">这一页开着才跑，退出去就停；状态存在本地，重新进来还能接着跑。官方对评论有限速，太密会回「评论太快了!喝杯茶休息休息」，遇到会自动多等一会儿。</div>
+    <div class="jn-note" style="margin-top:10px">这一页开着才跑，退出去就停；状态存在本地，重新进来还能接着跑。官方对评论有限速，太密会回「评论太快了!喝杯茶休息休息」，遇到会自动多等一会儿；每轮间隔在最小～最大之间随机，节奏不固定。</div>
   </div>
 
   <div class="jn-card">
@@ -97,7 +111,7 @@ $defLines = implode("\n", (array)$conf['lines']);
 <script>
 (function(){
   var MODE = <?php echo json_encode($tab); ?>;
-  var pidEl=document.getElementById('pid'), gapEl=document.getElementById('gap'), capEl=document.getElementById('cap');
+  var pidEl=document.getElementById('pid'), gminEl=document.getElementById('gap_min'), gmaxEl=document.getElementById('gap_max'), capEl=document.getElementById('cap');
   var linesEl=document.getElementById('lines'), logEl=document.getElementById('log'), statEl=document.getElementById('stat');
   var dot=document.getElementById('dot'), counter=document.getElementById('counter'), savelog=document.getElementById('savelog');
   var timer=null, state=null, nextAt=0;
@@ -123,13 +137,15 @@ $defLines = implode("\n", (array)$conf['lines']);
     }).join('') || '<div style="color:#5f7286">还没有记录</div>';
     if(!timer){
       if(c.pid) pidEl.value = c.pid;
-      if(c.gap) gapEl.value = c.gap;
+      if(c.gap_min) gminEl.value = c.gap_min;
+      if(c.gap_max) gmaxEl.value = c.gap_max;
       if(c.cap) capEl.value = c.cap;
     }
   }
 
   function save(reset){
-    var b='mode='+MODE+'&pid='+encodeURIComponent(pidEl.value)+'&gap='+encodeURIComponent(gapEl.value)
+    var b='mode='+MODE+'&pid='+encodeURIComponent(pidEl.value)
+      +'&gap_min='+encodeURIComponent(gminEl.value)+'&gap_max='+encodeURIComponent(gmaxEl.value)
       +'&cap='+encodeURIComponent(capEl.value)+'&lines='+encodeURIComponent(linesEl.value)+(reset?'&reset=1':'');
     api('autojob.php?do=conf', b).then(function(j){
       if(j && j.ok){ savelog.textContent = reset ? '已保存，次数清零了' : '存好了'; render(j.state); }
@@ -137,20 +153,28 @@ $defLines = implode("\n", (array)$conf['lines']);
     }).catch(function(){ savelog.textContent='网络断了'; });
   }
 
+  var lastWait=0;
+
   function tick(){
     if(!timer) return;
     api('autojob.php?do=cycle&mode='+MODE, '').then(function(j){
       render(j.state);
+      if(j && j.wait) lastWait = parseInt(j.wait,10)||0;
       if(j && j.stop){ stopRun('到上限了，停了'); return; }
-      if(!j || !j.ok){
-        if(j && j.cool){ nextAt = Date.now() + j.cool*1000; return; }
-      }
+      if(j && j.ok) statEl.textContent = '在跑 · 下一轮约 ' + (lastWait||0) + ' 秒后';
     }).catch(function(){});
+  }
+
+  function randGap(){
+    var lo=parseInt(gminEl.value,10)||30, hi=parseInt(gmaxEl.value,10)||lo+60;
+    if(hi<=lo) hi=lo+10;
+    return (lo + Math.floor(Math.random()*(hi-lo+1)))*1000;
   }
 
   function schedule(){
     if(!timer) return;
-    var gap=(parseInt(gapEl.value,10)||60)*1000;
+    var gap = lastWait>0 ? lastWait*1000 : randGap();
+    lastWait=0;
     clearTimeout(timer._t);
     timer._t=setTimeout(function(){ tick(); schedule(); }, Math.max(5000, gap));
   }
@@ -172,6 +196,14 @@ $defLines = implode("\n", (array)$conf['lines']);
     dot.className='auto-dot';
     statEl.textContent = (msg||'停了') + (state?(' · 已跑 '+(state[MODE]&&state[MODE].used||0)+' 次'):'');
   }
+
+  function rollGap(){
+    var base = <?php echo $isBump ? 300 : 60; ?>;
+    var lo = Math.max(20, Math.round(base * (0.6 + Math.random()*0.5)));
+    var hi = lo + Math.round(base * (0.3 + Math.random()*0.8)) + 10;
+    gminEl.value = lo; gmaxEl.value = hi;
+  }
+  document.getElementById('rollgap').addEventListener('click', rollGap);
 
   document.getElementById('save').addEventListener('click', function(){ save(false); });
   document.getElementById('zero').addEventListener('click', function(){ save(true); });

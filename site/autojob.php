@@ -13,8 +13,8 @@ function jn_auto_file()
 function jn_auto_default()
 {
     return array(
-        'bump'  => array('pid' => '', 'gap' => 300, 'cap' => 200, 'used' => 0, 'lines' => array(), 'del' => 0, 'fail' => 0),
-        'reply' => array('pid' => '', 'gap' => 60, 'cap' => 50, 'used' => 0, 'lines' => array(), 'seen' => array(), 'fail' => 0),
+        'bump'  => array('pid' => '', 'gap' => 300, 'gap_min' => 0, 'gap_max' => 0, 'cap' => 200, 'used' => 0, 'lines' => array(), 'del' => 0, 'fail' => 0),
+        'reply' => array('pid' => '', 'gap' => 60, 'gap_min' => 0, 'gap_max' => 0, 'cap' => 50, 'used' => 0, 'lines' => array(), 'seen' => array(), 'fail' => 0),
         'log'   => array(),
     );
 }
@@ -29,6 +29,14 @@ function jn_auto_load()
         if (isset($d[$k]) && is_array($d[$k])) $base[$k] = array_merge($base[$k], $d[$k]);
     }
     if (isset($d['log']) && is_array($d['log'])) $base['log'] = $d['log'];
+    /* 老状态没有区间就按默认值现算一段，区间默认是「基础间隔 ± 一半抖动」 */
+    foreach (array('bump', 'reply') as $k) {
+        if (empty($base[$k]['gap_min']) || empty($base[$k]['gap_max']) || $base[$k]['gap_max'] <= $base[$k]['gap_min']) {
+            $b = max(15, (int)$base[$k]['gap']);
+            $base[$k]['gap_min'] = max(15, (int)round($b * 0.8));
+            $base[$k]['gap_max'] = max($base[$k]['gap_min'] + 10, (int)round($b * 1.4));
+        }
+    }
     return $base;
 }
 
@@ -50,6 +58,15 @@ function jn_auto_lines(array $conf)
     }
     if (!$ls) $ls = array('路过顶一下[滑稽]', '占个楼，别沉了', '顶一顶，等个有缘人', '冒个泡，顺手顶一下');
     return $ls;
+}
+
+/* 下一轮等多久：在 [min,max] 里随机，每次都不一样，别让间隔固定成机器节奏 */
+function jn_auto_gap(array $conf)
+{
+    $lo = isset($conf['gap_min']) ? (int)$conf['gap_min'] : 60;
+    $hi = isset($conf['gap_max']) ? (int)$conf['gap_max'] : $lo + 60;
+    if ($hi <= $lo) $hi = $lo + 10;
+    return max(10, mt_rand($lo, $hi));
 }
 
 function jn_auto_pick(array $conf)
@@ -81,7 +98,13 @@ if ($do === 'conf') {
     if (!isset($d[$mode])) jn_auto_out(array('ok' => 0, 'msg' => '模式不对'));
     $c = &$d[$mode];
     $c['pid'] = preg_replace('/\D/', '', (string)(isset($_POST['pid']) ? $_POST['pid'] : ''));
-    $c['gap'] = max(30, min(86400, (int)(isset($_POST['gap']) ? $_POST['gap'] : 300)));
+    $gmin = (int)(isset($_POST['gap_min']) ? $_POST['gap_min'] : (isset($_POST['gap']) ? $_POST['gap'] : 300));
+    $gmax = (int)(isset($_POST['gap_max']) ? $_POST['gap_max'] : $gmin + 60);
+    $gmin = max(10, min(86400, $gmin));
+    $gmax = max($gmin + 5, min(86400, $gmax));
+    $c['gap_min'] = $gmin;
+    $c['gap_max'] = $gmax;
+    $c['gap'] = (int)round(($gmin + $gmax) / 2);
     $c['cap'] = max(1, min(2000, (int)(isset($_POST['cap']) ? $_POST['cap'] : 200)));
     $raw = isset($_POST['lines']) ? (string)$_POST['lines'] : '';
     $ls = array();
@@ -127,9 +150,9 @@ if ($do === 'cycle') {
             jn_auto_log($d, '顶帖失败：' . $msg);
             jn_auto_save($d);
             $cool = (strpos($msg, '太快') !== false || strpos($msg, '休息') !== false || strpos($msg, '喝') !== false) ? 60 : 0;
-            jn_auto_out(array('ok' => 0, 'msg' => $msg, 'cool' => $cool, 'state' => $d));
+            jn_auto_out(array('ok' => 0, 'msg' => $msg, 'cool' => $cool, 'wait' => $cool > 0 ? $cool : jn_auto_gap($c), 'state' => $d));
         }
-        sleep(4);
+        sleep(mt_rand(3, 8));
         $cid = jn_find_my_comment($c['pid'], $text);
         $delMsg = '没找到刚发的那条，留着没删';
         if ($cid !== '') {
@@ -144,7 +167,7 @@ if ($do === 'cycle') {
         $d['bump']['used']++;
         jn_auto_log($d, '顶了一次 · ' . mb_substr($text, 0, 12, 'UTF-8') . ' · ' . $delMsg);
         jn_auto_save($d);
-        jn_auto_out(array('ok' => 1, 'msg' => $delMsg, 'state' => $d));
+        jn_auto_out(array('ok' => 1, 'msg' => $delMsg, 'wait' => jn_auto_gap($c), 'state' => $d));
     }
 
     /* ---- 自动回复：找帖子里别人最新一条没回过的评论，回一句 ---- */
@@ -166,12 +189,12 @@ if ($do === 'cycle') {
     if (!$target) {
         jn_auto_log($d, '没有新评论要回');
         jn_auto_save($d);
-        jn_auto_out(array('ok' => 0, 'msg' => '没有新评论要回', 'state' => $d));
+        jn_auto_out(array('ok' => 0, 'msg' => '没有新评论要回', 'wait' => jn_auto_gap($c), 'state' => $d));
     }
     $cid = (string)$target['commentID'];
     $nick = isset($target['user']['nick']) ? (string)$target['user']['nick'] : '楼主';
     if (isset($_GET['dry']) && (string)$_GET['dry'] === '1') {
-        jn_auto_out(array('ok' => 1, 'dry' => 1, 'msg' => '会回 #' . $cid . ' ' . $nick, 'state' => $d));
+        jn_auto_out(array('ok' => 1, 'dry' => 1, 'msg' => '会回 #' . $cid . ' ' . $nick, 'wait' => jn_auto_gap($c), 'state' => $d));
     }
     $text = jn_auto_pick($c);
     $r = jn_comment_create($c['pid'], $text, $cid);
@@ -181,14 +204,14 @@ if ($do === 'cycle') {
         jn_auto_log($d, '回复 ' . $nick . ' 失败：' . $msg);
         jn_auto_save($d);
         $cool = (strpos($msg, '太快') !== false || strpos($msg, '休息') !== false || strpos($msg, '喝') !== false) ? 60 : 0;
-        jn_auto_out(array('ok' => 0, 'msg' => $msg, 'cool' => $cool, 'state' => $d));
+        jn_auto_out(array('ok' => 0, 'msg' => $msg, 'cool' => $cool, 'wait' => $cool > 0 ? $cool : jn_auto_gap($c), 'state' => $d));
     }
     $seen[] = $cid;
     $d['reply']['seen'] = $seen;
     $d['reply']['used']++;
     jn_auto_log($d, '回了 ' . $nick . ' · #' . $cid . ' · ' . mb_substr($text, 0, 14, 'UTF-8'));
     jn_auto_save($d);
-    jn_auto_out(array('ok' => 1, 'msg' => '回了 ' . $nick, 'state' => $d));
+    jn_auto_out(array('ok' => 1, 'msg' => '回了 ' . $nick, 'wait' => jn_auto_gap($c), 'state' => $d));
 }
 
 jn_auto_out(array('ok' => 0, 'msg' => '不认识的指令'));
