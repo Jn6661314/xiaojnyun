@@ -131,12 +131,17 @@ function el(id) { return document.getElementById(id); }
 function makeLine(name) {
     var li = document.createElement('li');
     var st = document.createElement('span');
-    st.className = 'st'; st.textContent = '进行中';
+    st.className = 'st'; st.textContent = '签到中';
     var sp = document.createElement('span');
-    sp.innerHTML = '<b>' + name + '</b> · 登录中…';
+    sp.innerHTML = '<b>' + name + '</b> · <span class="jn-step">正在登录并逐个板块签到…</span>';
     li.appendChild(st); li.appendChild(sp);
     el('log').appendChild(li);
     el('log').scrollTop = el('log').scrollHeight;
+    var t0 = Date.now();
+    li._timer = setInterval(function () {
+        var step = li.querySelector('.jn-step');
+        if (step) step.textContent = '签到中… 已过 ' + Math.floor((Date.now() - t0) / 1000) + ' 秒';
+    }, 1000);
     return li;
 }
 
@@ -192,6 +197,7 @@ function runAll() {
         var li = makeLine(a.nick);
         el('sum').textContent = '进行中 ' + (idx + 1) + '/' + ACCS.length;
         runOne(idx).then(function (j) {
+            if (li._timer) clearInterval(li._timer);
             totalOk += (j.board_ok || 0); totalFail += (j.board_fail || 0); totalExp += (j.exp || 0);
             var st = li.querySelector('.st');
             st.className = 'st ' + (j.ok ? 'ok' : 'bad');

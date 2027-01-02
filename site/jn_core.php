@@ -14,7 +14,7 @@ define('JN_CORE', '1.0');
 error_reporting(E_ALL & ~E_NOTICE & ~E_DEPRECATED & ~E_WARNING);
 
 define('JN_HOST', 'https://floor.huluxia.com');
-define('JN_APP_VER', '3.0.3');
+define('JN_APP_VER', '3.0.4');
 define('JN_REPO', 'Jn6661314/xiaojnyun');
 /* 接口代次：葫芦侠官方接口一改就 +1，客户端靠它判断要不要强更 */
 define('JN_API_IF', 3);

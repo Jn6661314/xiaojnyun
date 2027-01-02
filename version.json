@@ -1,16 +1,16 @@
 {
-  "ver": "3.0.3",
-  "tag": "v3.0.3",
-  "name": "v3.0.3 · 启动自动查更新 + 接口代次强更",
-  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v3.0.3",
-  "body": "## v3.0.3（2027-01-02）\n\n**打开就查更新，接口变了直接拦截。**\n\n- 每次启动（30 分钟内只查一次，走本地缓存）自动查 GitHub 最新版：有新版在底部弹一条提示，点「去看看」进更新页，可一键热更新网页部分，不用重装 APK。\n- **接口代次（apiIf）变了会弹不可关闭的提示**：旧的接口签名/参数一旦被官方改掉，继续用老接口请求容易被判异常甚至封号，所以这一版起会强制你更新。\n- 更新页 JSON 接口带上 `curApiIf / apiIf / force`，方便以后做更细的拦截。\n",
+  "ver": "3.0.4",
+  "tag": "v3.0.4",
+  "name": "v3.0.4 · 多账号签到显示修复",
+  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v3.0.4",
+  "body": "## v3.0.4（2027-01-02）\n\n**多账号签到：不再一直显示「登录中」。**\n\n- 多账号一键签到时，每个账号那一行改成显示「签到中… 已过 N 秒」——以前从登录到全部板块签完都写着「登录中…」，看着像卡在登录。\n- 签完照旧显示「成功 · 成功 N 个板块，失败 N 个，+ N 经验」，失败的板块会附上原因。\n",
   "assets": [
     {
-      "name": "xiaojn_v3.0.3_web.zip",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v3.0.3/xiaojn_v3.0.3_web.zip",
-      "size": 5611324
+      "name": "xiaojn_v3.0.4_web.zip",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v3.0.4/xiaojn_v3.0.4_web.zip",
+      "size": 5611440
     }
   ],
   "apiIf": 3,
-  "ts": 1798895783
+  "ts": 1798903848
 }
