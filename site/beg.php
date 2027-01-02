@@ -70,6 +70,25 @@ if (isset($_GET['do'])) {
         exit;
     }
 
+    if ($do === 'send') {
+        $pid = isset($_POST['post_id']) ? preg_replace('/\D/', '', (string) $_POST['post_id']) : '';
+        $txt = isset($_POST['text']) ? trim((string) $_POST['text']) : '';
+        if ($pid === '') { echo json_encode(array('status' => 0, 'msg' => '帖子 ID 空了')); exit; }
+        if ($txt === '') {
+            $ls = (array) $conf['lines'];
+            $txt = $ls ? $ls[array_rand($ls)] : '路过讨颗葫芦喝喝[滑稽]';
+        }
+        $r = jn_comment_create($pid, $txt, 0);
+        $ok = isset($r['status']) && $r['status'] == 1;
+        echo json_encode(array(
+            'status' => $ok ? 1 : 0,
+            'msg'    => isset($r['msg']) && (string) $r['msg'] !== '' ? (string) $r['msg'] : ($ok ? '发出去了' : '没发出去'),
+            'text'   => $txt,
+            'code'   => isset($r['code']) ? (int) $r['code'] : 0,
+        ), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     echo json_encode(array('status' => 0, 'msg' => '不认识的指令'));
     exit;
 }
@@ -141,8 +160,10 @@ $lines = (array) $conf['lines'];
       </select>
       <button class="jn-btn sm ghost" id="pull">捞一批</button>
     </div>
+    <div class="bg-line" id="curline" style="margin:8px 0 2px">发送用：<b id="curtxt" style="color:#cfe2ff">—</b>
+      <a href="javascript:void(0)" id="reshuffle" style="margin-left:8px;color:#7fa8dd;text-decoration:none">换一句</a></div>
     <ul class="jn-list" id="plist" style="margin-top:6px"></ul>
-    <div class="bg-tip">点「复制」把话术放进剪贴板，再点「开帖」进帖子直接粘贴回一句。评论接口现在只认官方客户端签名，所以这一步得你亲手按发送。</div>
+    <div class="bg-tip">点「直接发」就在那条热门帖下面回一句，不用自己进帖子粘贴；连着发太快官方会回「评论太快了!喝杯茶休息休息」，按了会自己锁 25 秒。</div>
   </div>
 
   <div class="jn-card">
@@ -162,6 +183,8 @@ $lines = (array) $conf['lines'];
   function lines(){ return linesEl.value.split(/\r?\n/).map(function(s){return s.trim();}).filter(Boolean); }
   function pick(){ var ls=lines(); return ls.length?ls[Math.floor(Math.random()*ls.length)]:'路过讨颗葫芦喝喝[滑稽]'; }
   function say(h){ asklog.innerHTML=h; }
+  var cur='', curtxt=document.getElementById('curtxt');
+  function showCur(){ if(!cur) cur=pick(); curtxt.textContent=cur; return cur; }
   function copy(t){
     try{
       var ta=document.createElement('textarea'); ta.value=t; ta.style.position='fixed'; ta.style.opacity='0';
@@ -173,6 +196,7 @@ $lines = (array) $conf['lines'];
   }
 
   document.getElementById('roll').addEventListener('click', function(){ say('这次用：'+pick()); });
+  document.getElementById('reshuffle').addEventListener('click', function(){ cur=pick(); showCur(); });
 
   document.getElementById('ask').addEventListener('click', function(){
     var t=pick();
@@ -189,18 +213,36 @@ $lines = (array) $conf['lines'];
       if(!d || d.status!==1){ plist.innerHTML='<li class="jn-item"><div class="main"><div class="s">'+((d&&d.msg)||'没捞到')+'</div></div></li>'; return; }
       if(!d.posts.length){ plist.innerHTML='<div class="jn-empty">这个板块这会儿没捞到</div>'; return; }
       plist.innerHTML='';
+      showCur();
       d.posts.forEach(function(it){
         var li=document.createElement('li'); li.className='jn-item';
         li.innerHTML='<div class="main"><div class="t">'+it.title.replace(/</g,'&lt;')+'</div>'
           +'<div class="s">'+it.nick.replace(/</g,'&lt;')+' · '+it.comments+' 回复 · '+it.hits+' 看</div></div>';
+        var box=document.createElement('div'); box.style.cssText='display:flex;gap:6px;flex:0 0 auto;align-items:center';
+        var b0=document.createElement('button'); b0.className='jn-btn sm'; b0.textContent='直接发';
+        b0.onclick=function(){
+          if(b0.disabled) return;
+          var t=showCur();
+          b0.disabled=true; b0.textContent='发…';
+          post('beg.php?do=send','post_id='+encodeURIComponent(it.post_id)+'&text='+encodeURIComponent(t)).then(function(r){
+            if(r && r.status==1){ b0.textContent='已发'; b0.className='jn-btn sm ghost'; say(it.title.replace(/</g,'&lt;')+' → '+((r.msg)||'发出去了')); }
+            else if(r && (r.code==104 || /太快|休息|喝/.test(r.msg||''))) {
+              b0.textContent='等会再发';
+              say('官方回：'+((r&&r.msg)||'太频繁了')+'（25 秒后可再点，或者换条热帖）');
+              setTimeout(function(){ b0.disabled=false; b0.textContent='直接发'; }, 25000);
+            }
+            else { b0.disabled=false; b0.textContent='直接发'; say('没发出去：'+((r&&r.msg)||'没响应')); }
+          }).catch(function(){ b0.disabled=false; b0.textContent='直接发'; say('网络断了'); });
+        };
         var b1=document.createElement('button'); b1.className='jn-btn sm ghost'; b1.textContent='复制';
         b1.onclick=function(){
-          if(copy(pick())) b1.textContent='已复制';
+          if(copy(showCur())) b1.textContent='已复制';
           setTimeout(function(){b1.textContent='复制';}, 1400);
         };
-        var b2=document.createElement('a'); b2.className='jn-btn sm'; b2.textContent='开帖';
+        var b2=document.createElement('a'); b2.className='jn-btn sm ghost'; b2.textContent='开帖';
         b2.href='post.php?post_id='+encodeURIComponent(it.post_id);
-        li.appendChild(b1); li.appendChild(b2);
+        box.appendChild(b0); box.appendChild(b1); box.appendChild(b2);
+        li.appendChild(box);
         plist.appendChild(li);
       });
     }).catch(function(){ plist.innerHTML='<div class="jn-empty">网络断了</div>'; });

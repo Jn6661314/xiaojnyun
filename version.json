@@ -1,24 +1,24 @@
 {
-  "ver": "2.9.1",
-  "tag": "v2.9.1",
-  "name": "v2.9.1 · 一言位置换成葫芦乞讨",
-  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.9.1",
-  "body": "## v2.9.1（2027-01-02）\n\n**面板上的「一言」位置换成「葫芦乞讨」**\n\n九宫格原来第三行躺着一个「一言 · 随机一句话」，跟功能列表里的常用动作不搭。这版把这个位置换成 **葫芦乞讨 / 发帖讨 + 捞热帖**，进面板两步就能开讨，不用先绕去社区页。\n\n- 社区页那格「葫芦乞讨」保留，两处都能进，页面是同一个。\n- 一言本身没删，`yy.php` 还在，走「旧工具目录」照样能翻到。\n\n纯粹是入口位置调整，功能逻辑一行没动。",
+  "ver": "2.9.2",
+  "tag": "v2.9.2",
+  "name": "v2.9.2 · 乞讨页热帖支持一键直接发",
+  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.9.2",
+  "body": "## v2.9.2（2027-01-02）\n\n**热帖列表里加了「直接发」，不用再进去粘贴**\n\n上一版评论签名解开之后，乞讨页那批热帖原本还留着「复制 → 开帖 → 自己粘贴 → 按发送」的老路，纯属没必要。这版补上：\n\n- 每条热帖右边多一个 **直接发**：点一下就在那条帖下面回一句，发完按钮变「已发」，不用离开这一页。\n- 列表上方有「发送用：…… 换一句」，用的是你在话术框里写的那批句子，随机挑一句，不满意可以换；「复制」也留着，想手动发还有个退路。\n- 官方对评论有节奏限制：连着发会被回「评论太快了!喝杯茶休息休息」（`code 104`）。遇到这个按钮会自己锁 25 秒并提示，别硬点。\n\n网页版也能用——评论这条是纯 md5 签名，不像发帖那样必须走 APK 里的原生桥。",
   "assets": [
     {
-      "name": "xiaojn_v2.9.1.apk",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.9.1/xiaojn_v2.9.1.apk",
+      "name": "xiaojn_v2.9.2.apk",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.9.2/xiaojn_v2.9.2.apk",
       "size": 22831546
     },
     {
-      "name": "xiaojn_v2.9.1_web.zip",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.9.1/xiaojn_v2.9.1_web.zip",
-      "size": 5627606
+      "name": "xiaojn_v2.9.2_web.zip",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.9.2/xiaojn_v2.9.2_web.zip",
+      "size": 5628272
     }
   ],
   "cdndl": {
-    "apk": "https://aka.doubaocdn.com/s/YjtbZyXh2j",
-    "www": "https://aka.doubaocdn.com/s/MGq9jn7GTQ"
+    "apk": "https://aka.doubaocdn.com/s/AMp0UEqFDW",
+    "www": "https://aka.doubaocdn.com/s/j9faCNVP41"
   },
-  "ts": 1798873989
+  "ts": 1798876000
 }
