@@ -14,8 +14,10 @@ define('JN_CORE', '1.0');
 error_reporting(E_ALL & ~E_NOTICE & ~E_DEPRECATED & ~E_WARNING);
 
 define('JN_HOST', 'https://floor.huluxia.com');
-define('JN_APP_VER', '3.0.2');
+define('JN_APP_VER', '3.0.3');
 define('JN_REPO', 'Jn6661314/xiaojnyun');
+/* 接口代次：葫芦侠官方接口一改就 +1，客户端靠它判断要不要强更 */
+define('JN_API_IF', 3);
 define('JN_SALT', 'dc9ae0b1c8bae7ccf421cd1607bc3b14');
 define('JN_DEVICE', '[d]jn-0000-4a7c-9c1e-8f2b6d5a1c33');
 define('JN_UA', 'okhttp/3.12.0');
@@ -1702,6 +1704,66 @@ function jn_nav_tip_html()
 HTML;
 }
 
+function jn_autocheck_js()
+{
+    /* 启动就查一次更新：
+       · 有新版 → 底部浮条提示（可关，本次启动不再打扰）
+       · 服务端接口代次 apiIf 变高 → 不可关闭的遮罩，提示不更新可能被风控/封号
+       全站通用，靠 sessionStorage 30 分钟一次，别每次翻页都打 GitHub */
+    if (defined('JN_NO_AUTOCHECK')) return '';
+    $apiIf = JN_API_IF;
+    return <<<HTML
+<script>
+(function(){
+  if (window.__JNAUTO) return; window.__JNAUTO = 1;
+  var CUR_API_IF = {$apiIf};
+  function seen(key, ms){
+    try { var v = parseInt(sessionStorage.getItem(key) || '0', 10); var now = Date.now();
+      if (v && now - v < ms) return true; sessionStorage.setItem(key, String(now)); return false; } catch(e) { return false; }
+  }
+  function el(tag, css, html){ var d = document.createElement(tag); d.style.cssText = css; if (html != null) d.innerHTML = html; return d; }
+  function cover(j){
+    if (document.getElementById('jn-force')) return;
+    var mask = el('div', 'position:fixed;inset:0;background:rgba(4,7,10,.86);z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:18px;backdrop-filter:blur(6px)');
+    mask.id = 'jn-force';
+    var box = el('div', 'max-width:340px;width:100%;background:#101820;border:1px solid #2b3a49;border-radius:16px;padding:18px 16px;color:#dbe7f3;font-size:13.5px;line-height:1.7');
+    box.innerHTML = '<div style="font-size:17px;font-weight:700;margin-bottom:8px;color:#ffd166">需要更新才能继续用</div>'
+      + '<div>新版接口已经变了（接口代次 ' + CUR_API_IF + ' → ' + (j.apiIf || '?') + '）。继续用旧接口请求，容易被葫芦侠服务端判成异常，严重的会直接封号。</div>'
+      + '<div style="margin-top:10px;color:#9fb4c9;font-size:12.5px">更新内容：' + (j.name || j.tag || '') + '</div>'
+      + '<a href="./update.php?check=1" style="display:block;text-align:center;margin-top:14px;padding:12px;border-radius:12px;background:linear-gradient(90deg,#3f7bff,#39c07a);color:#fff;text-decoration:none;font-weight:700">去更新（可一键热更新网页部分）</a>';
+    mask.appendChild(box);
+    document.body.appendChild(mask);
+  }
+  function banner(j){
+    if (document.getElementById('jn-newbar')) return;
+    var b = el('div', 'position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:2147482900;background:rgba(16,24,32,.96);border:1px solid #2b3a49;border-radius:14px;padding:11px 12px;display:flex;align-items:center;gap:10px;color:#dbe7f3;font-size:13px;box-shadow:0 10px 28px rgba(0,0,0,.35)');
+    b.id = 'jn-newbar';
+    b.innerHTML = '<div style="flex:1;min-width:0"><b style="color:#5cd08a">发现新版 ' + (j.tag || '') + '</b>'
+      + '<div style="font-size:11.5px;color:#8fa6bd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (j.name || '点右边看看更新了什么') + '</div></div>'
+      + '<a href="./update.php?check=1" style="flex:0 0 auto;padding:8px 12px;border-radius:10px;background:#39c07a;color:#04120a;text-decoration:none;font-weight:700">去看看</a>'
+      + '<span style="flex:0 0 auto;color:#6f8296;font-size:18px;padding:0 2px" id="jn-newclose">×</span>';
+    document.body.appendChild(b);
+    var c = document.getElementById('jn-newclose');
+    if (c) c.onclick = function(){ b.remove(); };
+  }
+  function run(){
+    if (!document.body) return;
+    if (seen('jn_auto_checked', 30 * 60 * 1000)) return;
+    fetch('./update.php?json=1&auto=1', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        if (!j) return;
+        if (j.force) { cover(j); return; }
+        if (j.has_new) banner(j);
+      })
+      .catch(function(){});
+  }
+  if (document.readyState === 'complete' || document.readyState === 'interactive') setTimeout(run, 1200);
+  else document.addEventListener('DOMContentLoaded', function(){ setTimeout(run, 1200); });
+})();
+</script>
+HTML;
+}
 function jn_shim()
 {
     return <<<'HTML'
@@ -1888,6 +1950,13 @@ function jn_inject_ui($html)
     if (stripos($html, '__JNCONFIRM') === false && stripos($html, '<html') !== false) {
         if (stripos($html, '</body>') !== false) $html = preg_replace('/<\/body>/i', jn_confirm_js() . '</body>', $html, 1);
         else $html .= jn_confirm_js();
+    }
+    if (strpos($html, '__JNAUTO') === false) {
+        $auto = jn_autocheck_js();
+        if ($auto !== '') {
+            if (preg_match('/<head[^>]*>/i', $html)) $html = preg_replace('/<head[^>]*>/i', '$0' . $auto, $html, 1);
+            else $html = $auto . $html;
+        }
     }
     if (stripos($html, '__JNSHIM') === false) {
         if (preg_match('/<head[^>]*>/i', $html)) $html = preg_replace('/<head[^>]*>/i', '$0' . jn_shim(), $html, 1);
@@ -2776,6 +2845,7 @@ function jn_update_check($force = false)
         'url' => isset($j['url']) ? (string)$j['url'] : (isset($j['html_url']) ? (string)$j['html_url'] : ''),
         'assets' => $assets,
         'cdndl' => isset($j['cdndl']) && is_array($j['cdndl']) ? $j['cdndl'] : array(),
+        'apiIf' => isset($j['apiIf']) ? (int)$j['apiIf'] : 0,
         'via' => $via,
         'ts' => time(),
     );

@@ -1,18 +1,16 @@
 {
-  "ver": "3.0.2",
-  "tag": "v3.0.2",
-  "name": "v3.0.2 · AI 评论可选预设（免 Key 免费线路）",
-  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v3.0.2",
-  "body": "## v3.0.2（2027-01-02）\n\n**水帖 / 顶帖文案可以交给 AI，不填 Key 也能用。**\n\n- **AI 线路三选一**：自动（有自定义 Key 先用自己的，挂了退回免费线路）／免费线路（不用 Key）／只用自定义 OpenAI 兼容接口。免费线路走 Pollinations，匿名额度约 45 秒一条，被限流页面会直说。\n- **免费线路也能加 Key**：注册免费 Pollinations Key 填进去就没 45 秒限制，仍然不花钱。\n- **自动顶帖 / 自动回复加开关「这一条让 AI 现写」**：按风格现写（短句顶帖／真诚夸奖／提问互动／自然接话），回复会拿对方那句当上下文；写不出来自动退回话术框，不会停摆。\n- 两页都加 **「试写一条」**，不跑任务也能先看口味；失败会说明原因并给本地话术兜底。\n- 「已配置」判定改过：选免费线路也算可用，不再误报未配置。\n\n只更新网页部分，APK 不用重装：面板「检查更新 → 一键热更新」即可生效。",
+  "ver": "3.0.3",
+  "tag": "v3.0.3",
+  "name": "v3.0.3 · 启动自动查更新 + 接口代次强更",
+  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v3.0.3",
+  "body": "## v3.0.3（2027-01-02）\n\n**打开就查更新，接口变了直接拦截。**\n\n- 每次启动（30 分钟内只查一次，走本地缓存）自动查 GitHub 最新版：有新版在底部弹一条提示，点「去看看」进更新页，可一键热更新网页部分，不用重装 APK。\n- **接口代次（apiIf）变了会弹不可关闭的提示**：旧的接口签名/参数一旦被官方改掉，继续用老接口请求容易被判异常甚至封号，所以这一版起会强制你更新。\n- 更新页 JSON 接口带上 `curApiIf / apiIf / force`，方便以后做更细的拦截。\n",
   "assets": [
     {
-      "name": "xiaojn_v3.0.2_web.zip",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v3.0.2/xiaojn_v3.0.2_web.zip",
-      "size": 5643723
+      "name": "xiaojn_v3.0.3_web.zip",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v3.0.3/xiaojn_v3.0.3_web.zip",
+      "size": 5611324
     }
   ],
-  "cdndl": {
-    "www": "https://aka.doubaocdn.com/s/HJHbt89xuz"
-  },
-  "ts": 1798888870
+  "apiIf": 3,
+  "ts": 1798894151
 }

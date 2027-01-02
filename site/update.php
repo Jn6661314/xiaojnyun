@@ -1,5 +1,6 @@
 <?php
 /* 检查更新：直接对 GitHub Release 查最新版；一键热更新只换网页部分，不用重装 APK。 */
+define('JN_NO_AUTOCHECK', 1);  /* 更新页自己就是检查入口，别再自动弹一次 */
 require_once __DIR__ . '/jn_core.php';
 require_once __DIR__ . '/ui.php';
 
@@ -95,10 +96,14 @@ $hasNew = jn_update_has_new($u);
 
 if ($json) {
     header('Content-Type: application/json; charset=utf-8');
+    $apiIf = isset($u['apiIf']) ? (int)$u['apiIf'] : 0;
     echo json_encode(array(
         'cur' => JN_APP_VER, 'tag' => isset($u['tag']) ? $u['tag'] : '',
+        'name' => isset($u['name']) ? $u['name'] : '',
         'has_new' => $hasNew ? 1 : 0, 'err' => isset($u['err']) ? $u['err'] : '',
         'assets' => isset($u['assets']) ? $u['assets'] : array(),
+        'curApiIf' => JN_API_IF, 'apiIf' => $apiIf,
+        'force' => ($apiIf > JN_API_IF) ? 1 : 0,
     ), JSON_UNESCAPED_UNICODE);
     exit;
 }
