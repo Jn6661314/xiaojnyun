@@ -14,7 +14,7 @@ define('JN_CORE', '1.0');
 error_reporting(E_ALL & ~E_NOTICE & ~E_DEPRECATED & ~E_WARNING);
 
 define('JN_HOST', 'https://floor.huluxia.com');
-define('JN_APP_VER', '2.8.0');
+define('JN_APP_VER', '2.9.0');
 define('JN_REPO', 'Jn6661314/xiaojnyun');
 define('JN_SALT', 'dc9ae0b1c8bae7ccf421cd1607bc3b14');
 define('JN_DEVICE', '[d]jn-0000-4a7c-9c1e-8f2b6d5a1c33');
@@ -203,43 +203,18 @@ function jn_follow($uid, $unfollow = false)
     return $r;
 }
 
-/* ---------------- 评论 / 乞讨（发评论） ----------------
-   /comment/create 也要签名，但这枚签名是官方原生库 ffb(串, seed) 算出来的，
-   md5+盐一律被回「评论发送失败,参数异常」，纯网页版发不了，只有 APK 里的签名桥能算。
-   待签串覆盖哪几个字段官方没公开，这里按几种可能挨个试，第一次成功的模式记下来后面直接用。 */
-function jn_comment_mode_file()
+/* ---------------- 评论 / 回复 / 点赞 ----------------
+   /comment/create 的签名也是纯 md5：
+   md5("_key{key}comment_id{cid}device_code{dev}images{imgs}post_id{pid}text{text}" + fa1c…盐)
+   字段按 key 字典序、值原样拼，不带分隔符；回复就是把 comment_id 换成目标评论的 commentID。
+   点赞 /post/praise 走 md5("post_id{pid}" + cPqz…盐)，有的号不签也给过，签上最稳。 */
+function jn_comment_sign($postId, $cid, $text, $images, $key, $dev)
 {
-    return jn_data_dir() . '/commentmode.json';
+    return md5('_key' . $key . 'comment_id' . $cid . 'device_code' . $dev
+        . 'images' . $images . 'post_id' . $postId . 'text' . $text . JN_SALT_FS);
 }
 
-function jn_comment_mode()
-{
-    $f = jn_comment_mode_file();
-    if (!is_file($f)) return '';
-    $j = json_decode((string)@file_get_contents($f), true);
-    return (is_array($j) && !empty($j['mode'])) ? (string)$j['mode'] : '';
-}
-
-/* 候选的待签字段组合（key 全部小写升序拼，跟发帖一样） */
-function jn_comment_maps($postId, $text, $cid, $images, $remindUsers, $key, $dev)
-{
-    $biz = array(
-        'post_id'     => $postId,
-        'comment_id'  => $cid,
-        'text'        => $text,
-        'images'      => $images,
-        'remindUsers' => $remindUsers,
-    );
-    $m = array();
-    $m['k6'] = array_merge($biz, array('_key' => $key, 'device_code' => $dev));
-    $m['k8'] = array_merge($m['k6'], array('patcha' => ''));
-    $m['k5'] = array_merge(array('post_id' => $postId, 'comment_id' => $cid, 'text' => $text), array('_key' => $key, 'device_code' => $dev));
-    $m['n5'] = array_merge($biz, array('device_code' => $dev));
-    $m['k6v'] = array_merge($m['k6'], array('voice' => ''));
-    return $m;
-}
-
-/* 发一条评论；返回官方原始 JSON */
+/* 发评论或回复；commentId 为 0 是评论，>0 是指定评论回复；返回官方原始 JSON */
 function jn_comment_create($postId, $text, $commentId = '0', $images = '', $remindUsers = '')
 {
     $postId = trim((string)$postId);
@@ -247,54 +222,64 @@ function jn_comment_create($postId, $text, $commentId = '0', $images = '', $remi
     if ($postId === '' || trim($text) === '') {
         return array('status' => 0, 'msg' => '帖子和内容都得有');
     }
-    if (!jn_native_ready()) {
-        return array('status' => '-9', 'code' => -9, 'msg' => '评论要官方原生签名，只有 APK 里能发；网页版发不出去');
+    $key = jn_key();
+    if ($key === '') {
+        return array('status' => '-2', 'msg' => '没登录，先去面板登录');
     }
     $dev = jn_device();
+    $cid = (string)(int)$commentId;
+    $p = jn_pub();
+    $p['app_version'] = '4.3.0.2';
+    $p['versioncode'] = '20141492';
+    $p['market_id'] = 'floor_web';
+    $p['device_code'] = $dev;
+    $p['_key'] = $key;
+    $p['post_id'] = $postId;
+    $p['comment_id'] = $cid;
+    $p['text'] = $text;
+    $p['patcha'] = '';
+    $p['images'] = (string)$images;
+    $p['remindUsers'] = (string)$remindUsers;
+    $p['sign'] = jn_comment_sign($postId, $cid, $text, (string)$images, $key, $dev);
+    $r = jn_curl(JN_HOST . '/comment/create/ANDROID/4.1.8', http_build_query($p));
+    if (!is_array($r)) return array('status' => '-2', 'msg' => '服务器没回话');
+    $msg = isset($r['msg']) ? trim((string)$r['msg']) : '';
+    if (isset($r['status']) && $r['status'] == 1 && $msg === '') $msg = '发布成功';
+    $r['msg'] = $msg !== '' ? $msg : '评论没发出去';
+    return $r;
+}
+
+/* 点赞：重复点官方只回「喝口茶，休息一会~」，按操作频繁如实告知 */
+function jn_praise($postId)
+{
+    $postId = trim((string)$postId);
+    if ($postId === '') return array('status' => 0, 'msg' => '帖子 ID 空了');
     $key = jn_key();
-    $cid = (string)$commentId;
-    $maps = jn_comment_maps($postId, $text, $cid, (string)$images, (string)$remindUsers, $key, $dev);
-    $locked = jn_comment_mode();
-    if ($locked !== '' && isset($maps[$locked])) {
-        $maps = array($locked => $maps[$locked]) + $maps;
-    }
-    $last = null;
-    $tried = array();
-    foreach ($maps as $name => $map) {
-        $sign = jn_native_sign(jn_join_sorted($map));
-        if ($sign === '') {
-            $tried[] = $name . ':签名桥没回值';
-            continue;
-        }
-        $p = jn_pub();
-        $p['device_code'] = $dev;
-        $p['_key'] = $key;
-        $p['post_id'] = $postId;
-        $p['comment_id'] = $cid;
-        $p['text'] = $text;
-        $p['patcha'] = '';
-        $p['images'] = (string)$images;
-        $p['remindUsers'] = (string)$remindUsers;
-        $p['sign'] = $sign;
-        $r = jn_curl(JN_HOST . '/comment/create/ANDROID/4.1.8', http_build_query($p));
-        $msg = isset($r['msg']) ? (string)$r['msg'] : '';
-        if (isset($r['status']) && $r['status'] == 1) {
-            @file_put_contents(jn_comment_mode_file(), json_encode(array('mode' => $name, 'ts' => time())), LOCK_EX);
-            $r['mode'] = $name;
-            return $r;
-        }
-        $tried[] = $name . ':' . $msg;
-        $last = $r;
-        if (strpos($msg, '参数异常') === false && $msg !== '') {
-            /* 不是签名问题（内容重复、被限制之类），直接如实返回 */
-            $last['tried'] = $tried;
-            return $last;
-        }
-    }
-    if ($last === null) $last = array('status' => '-9', 'code' => -9, 'msg' => '签名算不出来');
-    $last['tried'] = $tried;
-    if (!isset($last['msg']) || $last['msg'] === '') $last['msg'] = '评论没发出去';
-    return $last;
+    if ($key === '') return array('status' => '-2', 'msg' => '没登录，先去面板登录');
+    $p = jn_pub();
+    $p['_key'] = $key;
+    $p['device_code'] = jn_device();
+    $p['post_id'] = $postId;
+    $p['sign'] = md5('post_id' . $postId . 'cPqzc91RXPJlNiWSPrDpzJjo2YuiImtx');
+    $r = jn_curl(JN_HOST . '/post/praise/ANDROID/2.1', http_build_query($p));
+    if (!is_array($r)) $r = array('status' => '-2', 'msg' => '服务器没回话');
+    if (!isset($r['msg'])) $r['msg'] = '';
+    return $r;
+}
+
+/* 查自己是否已赞过这条 */
+function jn_praise_check($postId)
+{
+    $postId = trim((string)$postId);
+    $key = jn_key();
+    if ($postId === '' || $key === '') return -1;
+    $p = jn_pub();
+    $p['_key'] = $key;
+    $p['device_code'] = jn_device();
+    $p['post_id'] = $postId;
+    $r = jn_curl(JN_HOST . '/post/praise/check/ANDROID/2.1', http_build_query($p));
+    if (isset($r['status']) && $r['status'] == 1 && isset($r['isPraise'])) return (int)$r['isPraise'];
+    return -1;
 }
 
 /* 自动乞讨素材：话术库（默认几句，可在页面上改） + 已乞讨过的帖子记录 */

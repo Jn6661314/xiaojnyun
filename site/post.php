@@ -135,13 +135,24 @@ $share = isset($r['shareUrl']) ? (string) $r['shareUrl'] : '';
     <div class="jn-row" style="margin-top:12px;gap:8px;flex-wrap:wrap">
       <span class="jn-badge">浏览 <?php echo number_format($hit); ?></span>
       <span class="jn-badge">回复 <?php echo number_format($cc); ?></span>
-      <span class="jn-badge">赞 <?php echo number_format($praise); ?></span>
+      <span class="jn-badge" id="praiseNum">赞 <?php echo number_format($praise); ?></span>
+      <button class="jn-btn sm" id="btnPraise" type="button" style="margin-left:auto"><?php echo jn_icon('star', 15); ?><span id="praiseTxt">点赞</span></button>
       <?php if ($share !== ''): ?><a class="jn-btn sm ghost" href="<?php echo htmlspecialchars($share, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener">原帖链接</a><?php endif; ?>
     </div>
   </div>
 
   <div class="jn-card">
-    <div class="jn-card-t"><?php echo jn_icon('message', 16); ?>回复<span class="jn-tag"><?php echo count($comments); ?> 条 · 第 <?php echo $page; ?>/<?php echo max(1, $totalPage); ?> 页</span></div>
+    <div class="jn-card-t"><?php echo jn_icon('message', 16); ?>评论<span class="jn-tag"><?php echo count($comments); ?> 条 · 第 <?php echo $page; ?>/<?php echo max(1, $totalPage); ?> 页</span></div>
+
+    <div class="jn-note" id="replyChip" style="display:none;margin:0 0 8px;color:#9fb6cf">
+      回 <b id="replyTo"></b> 的评论<a href="javascript:void(0)" onclick="jnClearReply()" style="margin-left:6px;color:#7fa8dd">取消</a>
+    </div>
+    <textarea id="cmtText" rows="3" placeholder="说点什么…" style="width:100%;box-sizing:border-box;background:#0f141a;border:1px solid #1e2833;border-radius:12px;color:#dbe6f2;padding:10px 12px;font-size:14px;line-height:1.6;resize:vertical;outline:none"></textarea>
+    <div class="jn-row" style="margin:8px 0 14px;justify-content:space-between;align-items:center">
+      <span class="jn-meta" id="cmtHint"></span>
+      <button class="jn-btn sm" id="btnSend" type="button" style="margin-left:auto">发送</button>
+    </div>
+
     <?php if (empty($comments)): ?>
       <div class="jn-empty">这一页没有回复</div>
     <?php else: ?>
@@ -152,6 +163,11 @@ $share = isset($r['shareUrl']) ? (string) $r['shareUrl'] : '';
           $cuid = isset($cu['userID']) ? (string) $cu['userID'] : '';
           $cava = jn_ava($cu);
           $seq = isset($c['seq']) ? (string) $c['seq'] : '';
+          $ccid = isset($c['commentID']) ? (string) $c['commentID'] : '';
+          $ref = isset($c['refComment']) && is_array($c['refComment']) ? $c['refComment'] : array();
+          $refu = isset($ref['user']) && is_array($ref['user']) ? $ref['user'] : array();
+          $refn = isset($refu['nick']) ? (string) $refu['nick'] : (isset($ref['text']) ? '' : '');
+          $reft = isset($ref['text']) ? trim((string) $ref['text']) : '';
           $ct = jn_ts(isset($c['createTime']) ? $c['createTime'] : 0);
           $txt = jn_post_body(isset($c['text']) ? $c['text'] : '');
       ?>
@@ -165,8 +181,17 @@ $share = isset($r['shareUrl']) ? (string) $r['shareUrl'] : '';
           <div class="t" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
             <?php if ($cuid !== ''): ?><a href="./user.php?uid=<?php echo $cuid; ?>" style="color:#cfe2ff;text-decoration:none;font-weight:600"><?php echo htmlspecialchars($cn, ENT_QUOTES, 'UTF-8'); ?></a><?php else: echo htmlspecialchars($cn, ENT_QUOTES, 'UTF-8'); ?><?php endif; ?>
             <?php if ($seq !== ''): ?><span class="jn-badge" style="font-size:10.5px"><?php echo $seq; ?>楼</span><?php endif; ?>
-            <span class="jn-meta" style="margin-left:auto"><?php echo $ct; ?></span>
+            <span class="jn-meta"><?php echo $ct; ?></span>
+            <?php if ($ccid !== ''): ?>
+            <button class="jn-btn sm ghost" type="button" style="margin-left:auto;padding:2px 9px;font-size:11.5px"
+              data-reply="<?php echo $ccid; ?>" data-nick="<?php echo htmlspecialchars($cn, ENT_QUOTES, 'UTF-8'); ?>">回复</button>
+            <?php endif; ?>
           </div>
+          <?php if ($reft !== '' || $refn !== ''): ?>
+          <div class="jn-note" style="margin:2px 0 6px;padding:6px 9px;background:#12181f;border-left:2px solid #24425f;border-radius:0 8px 8px 0;color:#8fa3ba;font-size:12.5px;line-height:1.5">
+            回复 <?php echo $refn !== '' ? '@' . htmlspecialchars($refn, ENT_QUOTES, 'UTF-8') : ''; ?>：<?php echo htmlspecialchars(mb_substr($reft, 0, 40, 'UTF-8'), ENT_QUOTES, 'UTF-8'); ?><?php echo mb_strlen($reft, 'UTF-8') > 40 ? '…' : ''; ?>
+          </div>
+          <?php endif; ?>
           <div class="s"><?php echo $txt !== '' ? $txt : '<span style="color:#7d8898">（空回复）</span>'; ?></div>
         </div>
       </li>
@@ -190,5 +215,100 @@ $share = isset($r['shareUrl']) ? (string) $r['shareUrl'] : '';
     <a class="jn-btn ghost sm" href="./message2.php"><?php echo jn_icon('message', 15); ?>消息</a>
   </div>
 </div>
+
+<div id="jnToast" style="position:fixed;left:50%;bottom:36px;transform:translateX(-50%);max-width:86%;padding:9px 14px;border-radius:12px;background:#1b2530;color:#dfe9f5;font-size:13px;line-height:1.5;box-shadow:0 6px 20px rgba(0,0,0,.45);opacity:0;transition:opacity .18s;pointer-events:none;z-index:99"></div>
+<script>
+(function () {
+  var PID = <?php echo json_encode($pid); ?>;
+  var replyCid = '0';
+  var toastEl = document.getElementById('jnToast');
+  var txt = document.getElementById('cmtText');
+  var hint = document.getElementById('cmtHint');
+  var btnSend = document.getElementById('btnSend');
+  var btnPraise = document.getElementById('btnPraise');
+  var chip = document.getElementById('replyChip');
+  var chipTo = document.getElementById('replyTo');
+  var lock = false;
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.style.opacity = '1';
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { toastEl.style.opacity = '0'; }, 2200);
+  }
+  function post(act, data) {
+    var body = 'post_id=' + encodeURIComponent(PID);
+    for (var k in data) body += '&' + k + '=' + encodeURIComponent(data[k]);
+    return fetch('./cmt.php?act=' + act, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body
+    }).then(function (r) { return r.json(); });
+  }
+
+  window.jnClearReply = function () {
+    replyCid = '0';
+    chip.style.display = 'none';
+    if (txt) txt.placeholder = '说点什么…';
+  };
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-reply]') : null;
+    if (!b) return;
+    replyCid = b.getAttribute('data-reply');
+    chipTo.textContent = '@' + b.getAttribute('data-nick');
+    chip.style.display = 'block';
+    if (txt) { txt.placeholder = '回 ' + b.getAttribute('data-nick') + ' 的评论…'; txt.focus(); }
+  });
+
+  if (btnPraise) {
+    btnPraise.addEventListener('click', function () {
+      if (lock) return;
+      lock = true;
+      btnPraise.disabled = true;
+      post('praise', {}).then(function (j) {
+        lock = false;
+        btnPraise.disabled = false;
+        if (j.ok) {
+          var n = document.getElementById('praiseNum');
+          if (n && j.praise >= 0) n.textContent = '赞 ' + j.praise;
+          document.getElementById('praiseTxt').textContent = '已赞';
+        }
+        toast(j.msg || (j.ok ? '点赞成功' : '没点上'));
+      }).catch(function () { lock = false; btnPraise.disabled = false; toast('网络不太行，再点一次'); });
+    });
+    post('check', {}).then(function (j) {
+      if (j && j.isPraise === 1) document.getElementById('praiseTxt').textContent = '已赞';
+    }).catch(function () {});
+  }
+
+  if (btnSend) {
+    btnSend.addEventListener('click', function () {
+      var v = (txt.value || '').trim();
+      if (v.length < 2) { toast('多写两个字吧'); return; }
+      if (lock) return;
+      lock = true;
+      btnSend.disabled = true;
+      hint.textContent = '发送中…';
+      post('comment', { text: v, comment_id: replyCid }).then(function (j) {
+        lock = false;
+        btnSend.disabled = false;
+        hint.textContent = '';
+        toast(j.msg || '');
+        if (j.ok) {
+          txt.value = '';
+          jnClearReply();
+          setTimeout(function () { location.reload(); }, 900);
+        }
+      }).catch(function () {
+        lock = false;
+        btnSend.disabled = false;
+        hint.textContent = '';
+        toast('网络不太行，再发一次');
+      });
+    });
+  }
+})();
+</script>
 </body>
 </html>

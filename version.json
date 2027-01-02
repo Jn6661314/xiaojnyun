@@ -1,24 +1,24 @@
 {
-  "ver": "2.8.0",
-  "tag": "v2.8.0",
-  "name": "v2.8.0 · 葫芦乞讨回来（发帖能真发 / 捞热帖讨）",
-  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.8.0",
-  "body": "## v2.8.0（2027-01-02）\n\n**1. 葫芦乞讨回来了**\n\n新 UI 里这个入口没了，这版补回来，做成了真能用的一页：\n\n- **发一条乞讨帖**：选板块、写话术（一行一条），点「发出去」就发帖，走的是壳里原生库签名（`post/create`），发完直接给「看看帖子」的链接。\n- **挑热帖去讨**：按板块捞最新一批帖子，看谁人多（回复/浏览），每条都能「复制」一句话术，再「开帖」跳进去。\n\n**2. 自动评论为什么改成半自动**\n\n不是不想做，是做不了。`comment/create` 现在只认官方客户端算出来的签名串：\n\n- 三枚盐（签到那枚、登录那枚、关注那枚）× 多种字段组合 × GET/POST × 多个接口版本，全被回「评论发送失败,参数异常」；\n- 连壳里原生库 `ffb()` 现算的签名，换了几十种待签字段组合也一样，只有 `android/4.1.8` 这个版本存在该接口。\n\n所以评论这一步只能你亲手按发送：页面把话术放进剪贴板、把帖子打开，剩下一次粘贴+发送。\n\n**3. 顺手记下的接口事实**\n\n- `post/destroy` 的可删版本是 `ANDROID/2.0`（4.1.8 回「返回异常」），签名按 `_key/device_code/post_id` 字典序拼给原生库。\n- 发帖在真机上实测通过（悬赏测试帖发出后已删干净）。\n\n网页部分走热更新即可；想用原生签名就在 APK 里打开。\n",
+  "ver": "2.9.0",
+  "tag": "v2.9.0",
+  "name": "v2.9.0 · 评论 / 点赞 / 指定评论回复",
+  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.9.0",
+  "body": "## v2.9.0（2027-01-02）\n\n**1. 帖子评论：能真发了**\n\nv2.8.0 里我写「评论只认官方客户端签名」，这版把它推翻了——签名其实也是纯 md5，跟签到、关注一个套路，只是待签串一直猜错。\n\n- 正确配方：`md5(\"_key{key}comment_id{cid}device_code{dev}images{imgs}post_id{pid}text{text}\" + fa1c28a5b62e79c3e63d9030b6142e4b)`，字段按 key 字典序、值原样拼、不带分隔符。\n- 帖子页底部就是评论框，发完自动刷新，新评论直接出现在列表里。\n- 实测：中文两条「发布成功」，纯英文那条被丢进审核（官方 `code 201`），照实提示。\n\n**2. 指定评论回复**\n\n- 每条评论右边一个「回复」，点了输入框上方出现「回 @某某 的评论」，发出去就挂在目标评论下面，列表里带一行引用（读 `refComment`）。\n- 实现就是把 `comment_id` 从 `0` 换成目标评论的 `commentID`，签名同款。\n\n**3. 帖子点赞**\n\n- 帖子页「点赞」按钮，走 `post/praise/ANDROID/2.1`，`sign = md5(\"post_id{pid}\" + cPqz…盐)`。\n- 点过显示「已赞」；重复点官方回「喝口茶，休息一会~」，按操作频繁照实提示。\n- 取消点赞没找到端点（`praise/destroy` 的 2.0 / 2.1 都是 404），暂时只能点赞。\n\n**4. 顺手记下的接口事实**\n\n- 帖子评论列表不用另找接口：`post/detail` 自带 `comments`（含 `refComment` 引用、`praise`、`seq` 楼层号），翻页用 `page_no`。\n- `/comment/create/list` 是「某人发过的评论」，不是帖子评论，别拿来当评论区。\n\n网页部分走热更新即可，整包只是带上新页面。",
   "assets": [
     {
-      "name": "xiaojn_v2.8.0.apk",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.8.0/xiaojn_v2.8.0.apk",
-      "size": 22827386
+      "name": "xiaojn_v2.9.0.apk",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.9.0/xiaojn_v2.9.0.apk",
+      "size": 22831546
     },
     {
-      "name": "xiaojn_v2.8.0_web.zip",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.8.0/xiaojn_v2.8.0_web.zip",
-      "size": 5624766
+      "name": "xiaojn_v2.9.0_web.zip",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.9.0/xiaojn_v2.9.0_web.zip",
+      "size": 5627601
     }
   ],
   "cdndl": {
-    "apk": "https://aka.doubaocdn.com/s/vLecved0Ci",
-    "www": "https://aka.doubaocdn.com/s/QDXOKTwfKt"
+    "apk": "https://aka.doubaocdn.com/s/2UTiU1l4wi",
+    "www": "https://aka.doubaocdn.com/s/ZVAZvkUoUH"
   },
-  "ts": 1798869814
+  "ts": 1798871612
 }
