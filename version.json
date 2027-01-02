@@ -1,24 +1,18 @@
 {
-  "ver": "3.0.1",
-  "tag": "v3.0.1",
-  "name": "v3.0.1 · 自动化间隔可自定义 + 默认随机延迟",
-  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v3.0.1",
-  "body": "## v3.0.1（2027-01-02）\n\n**自动化加了自定义间隔，而且默认就是一段随机延迟**\n\n原来顶帖 / 自动回复只能填一个固定秒数，跑起来节奏完全一致，跟机器打卡一样。这版改成区间：\n\n- **最小间隔 / 最大间隔** 两个框，每轮在这个区间里随机取一个秒数，跑完一轮页面会告诉你「下一轮约 xx 秒后」。\n- 第一次打开页面时，两格默认就填好一段随机值（顶帖大约 4~6 分钟，回复大约 40 秒~3 分钟），不再所有机器都用同一个 300/60。\n- 多一个 **随机一段** 按钮，嫌默认不合适点一下重新摇一段区间。\n- 顶帖内部那个「发完等几秒再删」也从固定 4 秒改成 3~8 秒随机，别让删评时间点也变成固定规律。\n- 官方限速（「评论太快了!喝杯茶休息休息」）仍然优先：遇到就按 60 秒冷却，不受区间影响。\n\n实测：区间设 45~180 秒，连跑四次等待分别是 102 / 47 / 50 / 68 秒，确实是随机的。\n\n旧版存的状态没有区间值，读取时会按原基础间隔自动补出一段（±约 20%/40%），不用手动改。",
+  "ver": "3.0.2",
+  "tag": "v3.0.2",
+  "name": "v3.0.2 · AI 评论可选预设（免 Key 免费线路）",
+  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v3.0.2",
+  "body": "## v3.0.2（2027-01-02）\n\n**水帖 / 顶帖文案可以交给 AI，不填 Key 也能用。**\n\n- **AI 线路三选一**：自动（有自定义 Key 先用自己的，挂了退回免费线路）／免费线路（不用 Key）／只用自定义 OpenAI 兼容接口。免费线路走 Pollinations，匿名额度约 45 秒一条，被限流页面会直说。\n- **免费线路也能加 Key**：注册免费 Pollinations Key 填进去就没 45 秒限制，仍然不花钱。\n- **自动顶帖 / 自动回复加开关「这一条让 AI 现写」**：按风格现写（短句顶帖／真诚夸奖／提问互动／自然接话），回复会拿对方那句当上下文；写不出来自动退回话术框，不会停摆。\n- 两页都加 **「试写一条」**，不跑任务也能先看口味；失败会说明原因并给本地话术兜底。\n- 「已配置」判定改过：选免费线路也算可用，不再误报未配置。\n\n只更新网页部分，APK 不用重装：面板「检查更新 → 一键热更新」即可生效。",
   "assets": [
     {
-      "name": "xiaojn_v3.0.1.apk",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v3.0.1/xiaojn_v3.0.1.apk",
-      "size": 22839871
-    },
-    {
-      "name": "xiaojn_v3.0.1_web.zip",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v3.0.1/xiaojn_v3.0.1_web.zip",
-      "size": 5637508
+      "name": "xiaojn_v3.0.2_web.zip",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v3.0.2/xiaojn_v3.0.2_web.zip",
+      "size": 5643723
     }
   ],
   "cdndl": {
-    "apk": "https://aka.doubaocdn.com/s/VdaJcdZ1MY",
-    "www": "https://aka.doubaocdn.com/s/WCuVgQzCU2"
+    "www": "https://aka.doubaocdn.com/s/HJHbt89xuz"
   },
-  "ts": 1798876870
+  "ts": 1798888870
 }
