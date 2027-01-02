@@ -14,7 +14,7 @@ define('JN_CORE', '1.0');
 error_reporting(E_ALL & ~E_NOTICE & ~E_DEPRECATED & ~E_WARNING);
 
 define('JN_HOST', 'https://floor.huluxia.com');
-define('JN_APP_VER', '2.7.9');
+define('JN_APP_VER', '2.8.0');
 define('JN_REPO', 'Jn6661314/xiaojnyun');
 define('JN_SALT', 'dc9ae0b1c8bae7ccf421cd1607bc3b14');
 define('JN_DEVICE', '[d]jn-0000-4a7c-9c1e-8f2b6d5a1c33');
@@ -201,6 +201,132 @@ function jn_follow($uid, $unfollow = false)
     if (!is_array($r)) return array('status' => '-1', 'msg' => '网络错误');
     if ($unfollow) $r['msg'] = isset($r['msg']) && $r['msg'] !== '' ? $r['msg'] : '已取消关注';
     return $r;
+}
+
+/* ---------------- 评论 / 乞讨（发评论） ----------------
+   /comment/create 也要签名，但这枚签名是官方原生库 ffb(串, seed) 算出来的，
+   md5+盐一律被回「评论发送失败,参数异常」，纯网页版发不了，只有 APK 里的签名桥能算。
+   待签串覆盖哪几个字段官方没公开，这里按几种可能挨个试，第一次成功的模式记下来后面直接用。 */
+function jn_comment_mode_file()
+{
+    return jn_data_dir() . '/commentmode.json';
+}
+
+function jn_comment_mode()
+{
+    $f = jn_comment_mode_file();
+    if (!is_file($f)) return '';
+    $j = json_decode((string)@file_get_contents($f), true);
+    return (is_array($j) && !empty($j['mode'])) ? (string)$j['mode'] : '';
+}
+
+/* 候选的待签字段组合（key 全部小写升序拼，跟发帖一样） */
+function jn_comment_maps($postId, $text, $cid, $images, $remindUsers, $key, $dev)
+{
+    $biz = array(
+        'post_id'     => $postId,
+        'comment_id'  => $cid,
+        'text'        => $text,
+        'images'      => $images,
+        'remindUsers' => $remindUsers,
+    );
+    $m = array();
+    $m['k6'] = array_merge($biz, array('_key' => $key, 'device_code' => $dev));
+    $m['k8'] = array_merge($m['k6'], array('patcha' => ''));
+    $m['k5'] = array_merge(array('post_id' => $postId, 'comment_id' => $cid, 'text' => $text), array('_key' => $key, 'device_code' => $dev));
+    $m['n5'] = array_merge($biz, array('device_code' => $dev));
+    $m['k6v'] = array_merge($m['k6'], array('voice' => ''));
+    return $m;
+}
+
+/* 发一条评论；返回官方原始 JSON */
+function jn_comment_create($postId, $text, $commentId = '0', $images = '', $remindUsers = '')
+{
+    $postId = trim((string)$postId);
+    $text = (string)$text;
+    if ($postId === '' || trim($text) === '') {
+        return array('status' => 0, 'msg' => '帖子和内容都得有');
+    }
+    if (!jn_native_ready()) {
+        return array('status' => '-9', 'code' => -9, 'msg' => '评论要官方原生签名，只有 APK 里能发；网页版发不出去');
+    }
+    $dev = jn_device();
+    $key = jn_key();
+    $cid = (string)$commentId;
+    $maps = jn_comment_maps($postId, $text, $cid, (string)$images, (string)$remindUsers, $key, $dev);
+    $locked = jn_comment_mode();
+    if ($locked !== '' && isset($maps[$locked])) {
+        $maps = array($locked => $maps[$locked]) + $maps;
+    }
+    $last = null;
+    $tried = array();
+    foreach ($maps as $name => $map) {
+        $sign = jn_native_sign(jn_join_sorted($map));
+        if ($sign === '') {
+            $tried[] = $name . ':签名桥没回值';
+            continue;
+        }
+        $p = jn_pub();
+        $p['device_code'] = $dev;
+        $p['_key'] = $key;
+        $p['post_id'] = $postId;
+        $p['comment_id'] = $cid;
+        $p['text'] = $text;
+        $p['patcha'] = '';
+        $p['images'] = (string)$images;
+        $p['remindUsers'] = (string)$remindUsers;
+        $p['sign'] = $sign;
+        $r = jn_curl(JN_HOST . '/comment/create/ANDROID/4.1.8', http_build_query($p));
+        $msg = isset($r['msg']) ? (string)$r['msg'] : '';
+        if (isset($r['status']) && $r['status'] == 1) {
+            @file_put_contents(jn_comment_mode_file(), json_encode(array('mode' => $name, 'ts' => time())), LOCK_EX);
+            $r['mode'] = $name;
+            return $r;
+        }
+        $tried[] = $name . ':' . $msg;
+        $last = $r;
+        if (strpos($msg, '参数异常') === false && $msg !== '') {
+            /* 不是签名问题（内容重复、被限制之类），直接如实返回 */
+            $last['tried'] = $tried;
+            return $last;
+        }
+    }
+    if ($last === null) $last = array('status' => '-9', 'code' => -9, 'msg' => '签名算不出来');
+    $last['tried'] = $tried;
+    if (!isset($last['msg']) || $last['msg'] === '') $last['msg'] = '评论没发出去';
+    return $last;
+}
+
+/* 自动乞讨素材：话术库（默认几句，可在页面上改） + 已乞讨过的帖子记录 */
+function jn_beg_conf_file()
+{
+    return jn_data_dir() . '/beg.json';
+}
+
+function jn_beg_conf()
+{
+    $def = array(
+        'lines' => array(
+            '讨口葫芦喝喝[滑稽]',
+            '大佬给点葫芦吧，快揭不开锅了[滑稽]',
+            '路过讨饭，一个葫芦也是一份爱[玫瑰]',
+            '已经三天没喝葫芦汤了[滑稽]',
+            '顶帖换葫芦，等价交换[滑稽][玫瑰]',
+        ),
+        'cats' => array(),
+        'done' => array(),
+    );
+    $f = jn_beg_conf_file();
+    if (!is_file($f)) return $def;
+    $j = json_decode((string)@file_get_contents($f), true);
+    if (!is_array($j)) return $def;
+    return array_merge($def, $j);
+}
+
+function jn_beg_save(array $conf)
+{
+    $conf['done'] = array_slice(array_values(array_unique(array_map('strval', (array)$conf['done']))), -400);
+    @file_put_contents(jn_beg_conf_file(), json_encode($conf, JSON_UNESCAPED_UNICODE), LOCK_EX);
 }
 
 /* ---------------- 自己的审核帖（审核中 / 未通过） ----------------

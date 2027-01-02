@@ -90,6 +90,7 @@ if (!$boards) {
     <div class="jn-grid">
       <a class="jn-tile" href="./signin.php"><span class="ico"><?php echo jn_icon('signin', 20); ?></span><b>一键签到</b><i>全部板块逐个签</i></a>
       <a class="jn-tile" href="./multisign.php"><span class="ico"><?php echo jn_icon('account', 20); ?></span><b>多账号签到</b><i>账号池逐个签</i></a>
+      <a class="jn-tile" href="./beg.php"><span class="ico"><?php echo jn_icon('message', 20); ?></span><b>葫芦乞讨</b><i>发帖 + 捞热帖</i></a>
       <a class="jn-tile" href="./mpost.php"><span class="ico"><?php echo jn_icon('spark', 20); ?></span><b>我的帖子</b><i>发帖记录</i></a>
       <a class="jn-tile" href="./audit.php"><span class="ico"><?php echo jn_icon('shield', 20); ?></span><b>审核帖</b><i>审核中 · 未通过</i></a>
       <a class="jn-tile" href="./reply.php"><span class="ico"><?php echo jn_icon('message', 20); ?></span><b>回复</b><i>评论 · 消息</i></a>

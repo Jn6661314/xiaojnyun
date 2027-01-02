@@ -1,24 +1,24 @@
 {
-  "ver": "2.7.9",
-  "tag": "v2.7.9",
-  "name": "v2.7.9 · 修「点别人头像进自己主页」+ 修关注不了",
-  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.7.9",
-  "body": "## v2.7.9（2027-01-02）\n\n**1. 点帖子里别人的头像，进的却是自己的主页 → 修好**\n\n原因：登录态那段代码会在读参数之前，先把「当前登录账号的 userID」塞进 `user_id`。老页面写的判断是「`user_id` 为空才去读 `uid`」，于是链接里的 `uid` 永远用不上，最后必然落到自己主页。\n\n改法：\n- 登录态补齐 userID 时改成「链接里明明带了 `uid` / `userID` 就以链接为准」，不再无条件顶成自己。\n- 个人主页重做：按 `uid` 取谁就显示谁，头像、昵称、Lv、称号、地区、签名、贡献/葫芦、关注·粉丝·帖子·回复·收藏数都能看，五个数字点进去就是对应的列表。\n- 帖子页的作者头像和每条回复的头像，现在都能点了（以前头像点了没反应，只能点昵称）。\n\n**2. 关注不了别人 → 修好**\n\n原因有两个：\n- 按钮调的是 `friendship/follow`，这个接口要签名，之前用的是登录那枚盐算的签名，官方直接回「关注失败,参数异常」，页面就只剩一句提示。\n- 旧主页的点击逻辑依赖 `makeAjaxRequest` / `getQuery` 两个函数，站点里根本没有这两个函数，按钮点下去连请求都发不出去。\n\n改法：\n- 关注/取关按实测公式签名：`sign = md5(\"time<毫秒>user_id<目标ID>\" + fa1c28…234b)`，时间给秒会被判「关注时间间隔过短」。\n- 新主页按钮改成原生 fetch，点了立刻回状态：关注成功 / 已取消关注 / 服务端原话（比如对方设了限制），失败会把按钮还原，不会卡在「处理中」。\n- 互相关注会显示成「互相关注」，再点就是取关。\n\n实测过：关注 → 状态从「未关注」变「已关注」，取关 → 回到「未关注」，账号状态已复原。\n\n**这次是站点改动，可以不装 APK，走热更新即可**（网页包会推给所有已装用户）。\n",
+  "ver": "2.8.0",
+  "tag": "v2.8.0",
+  "name": "v2.8.0 · 葫芦乞讨回来（发帖能真发 / 捞热帖讨）",
+  "url": "https://github.com/Jn6661314/xiaojnyun/releases/tag/v2.8.0",
+  "body": "## v2.8.0（2027-01-02）\n\n**1. 葫芦乞讨回来了**\n\n新 UI 里这个入口没了，这版补回来，做成了真能用的一页：\n\n- **发一条乞讨帖**：选板块、写话术（一行一条），点「发出去」就发帖，走的是壳里原生库签名（`post/create`），发完直接给「看看帖子」的链接。\n- **挑热帖去讨**：按板块捞最新一批帖子，看谁人多（回复/浏览），每条都能「复制」一句话术，再「开帖」跳进去。\n\n**2. 自动评论为什么改成半自动**\n\n不是不想做，是做不了。`comment/create` 现在只认官方客户端算出来的签名串：\n\n- 三枚盐（签到那枚、登录那枚、关注那枚）× 多种字段组合 × GET/POST × 多个接口版本，全被回「评论发送失败,参数异常」；\n- 连壳里原生库 `ffb()` 现算的签名，换了几十种待签字段组合也一样，只有 `android/4.1.8` 这个版本存在该接口。\n\n所以评论这一步只能你亲手按发送：页面把话术放进剪贴板、把帖子打开，剩下一次粘贴+发送。\n\n**3. 顺手记下的接口事实**\n\n- `post/destroy` 的可删版本是 `ANDROID/2.0`（4.1.8 回「返回异常」），签名按 `_key/device_code/post_id` 字典序拼给原生库。\n- 发帖在真机上实测通过（悬赏测试帖发出后已删干净）。\n\n网页部分走热更新即可；想用原生签名就在 APK 里打开。\n",
   "assets": [
     {
-      "name": "xiaojn_v2.7.9.apk",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.9/xiaojn_v2.7.9.apk",
-      "size": 22823293
+      "name": "xiaojn_v2.8.0.apk",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.8.0/xiaojn_v2.8.0.apk",
+      "size": 22827453
     },
     {
-      "name": "xiaojn_v2.7.9_web.zip",
-      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.7.9/xiaojn_v2.7.9_web.zip",
-      "size": 5619603
+      "name": "xiaojn_v2.8.0_web.zip",
+      "url": "https://github.com/Jn6661314/xiaojnyun/releases/download/v2.8.0/xiaojn_v2.8.0_web.zip",
+      "size": 5625079
     }
   ],
   "cdndl": {
-    "apk": "https://aka.doubaocdn.com/s/6EhTUbkVGD",
-    "www": "https://aka.doubaocdn.com/s/CLlll0Y8eD"
+    "apk": "https://aka.doubaocdn.com/s/qtAizPw2Mz",
+    "www": "https://aka.doubaocdn.com/s/IzrFSqFADh"
   },
-  "ts": 1798829592
+  "ts": 1798861127
 }
